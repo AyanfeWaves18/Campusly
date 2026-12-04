@@ -84,10 +84,16 @@ const STATE = [
   "Confluence University of Science and Technology (CUSTECH)",
   "University of Delta (UNIDEL)",
   "Dennis Osadebay University",
-  "University of Science and Technology, Ozoro",
+  "Bauchi State University (BSU)",
+  "Benue State University",
+  "University of Cross River State",
+  "Ibrahim Badamasi Babangida University",
+  "Ignatius Ajuru University of Education",
+  "Kano University of Science and Technology (KUST)",
+  "Kogi State University (KSU)",
 ];
 
-// Pan-Atlantic University and Baze University were on your list twice; they appear once here.
+// Pan-Atlantic University and Baze University were the school names to the STATE list in universities.js:
 const PRIVATE = [
   "Crawford University",
   "Covenant University",
