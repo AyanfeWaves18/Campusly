@@ -1,12 +1,14 @@
 import { departments as CRAWFORD } from "./options.js";
 import { SCHOOL_LISTS } from "./schoolLists.js";
 import { SCHOOL_LISTS_2 } from "./schoolLists2.js";
+import { SCHOOL_LISTS_3 } from "./schoolLists3.js";
 
 // What each school really offers. Crawford is here; every other school lives in schoolLists.js.
 const BY_UNI = {
   "Crawford University": CRAWFORD,
   ...SCHOOL_LISTS,
-  ...SCHOOL_LISTS_2,
+  ...SCHOOL_LISTS_2,  
+  ...SCHOOL_LISTS_3,
 };
 
 // Until a school's own list is added, its students see this shared list of common courses.
