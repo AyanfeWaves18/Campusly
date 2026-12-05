@@ -33,7 +33,7 @@ function SearchList({ options, onPick, onClose, placeholder }) {
               </button>
             </li>
           ))}
-          {list.length === 0 && <li className="up-empty">No match for "{q.trim()}". Try "Other" at the bottom.</li>}
+          {list.length === 0 && <li className="up-empty">No match for "{q.trim()}". Choose "Other" at the bottom to type your own.</li>}
         </ul>
         {onClose && (
           <button type="button" className="dp-close" onClick={onClose}>
@@ -45,12 +45,42 @@ function SearchList({ options, onPick, onClose, placeholder }) {
   );
 }
 
+// Tidy a typed course name: no stray symbols, single spaces, a sensible length
+function cleanCourse(text) {
+  return String(text || "")
+    .replace(/[<>{}\[\]\\|^~`$%@#*=+_;:"!?\u0000-\u001f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60);
+}
+
 // Choose one department: tap the box, search, tap your course.
+// Pick "Other" if your course isn't there, then type it yourself.
 export default function DeptPicker({ id, options, value, onChange, placeholder = "Choose your department" }) {
   const [open, setOpen] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [err, setErr] = useState("");
 
   function pick(d) {
+    if (d === "Other") {
+      setDraft(value && !options.includes(value) ? value : "");
+      setErr("");
+      setTyping(true);
+      return;
+    }
     onChange(d);
+    setOpen(false);
+  }
+
+  function saveTyped(e) {
+    e.preventDefault();
+    const name = cleanCourse(draft);
+    if (name.length < 2 || name.toLowerCase() === "other") {
+      return setErr("Type the name of your course.");
+    }
+    onChange(name);
+    setTyping(false);
     setOpen(false);
   }
 
@@ -63,21 +93,55 @@ export default function DeptPicker({ id, options, value, onChange, placeholder =
         placeholder={placeholder}
         aria-expanded={open}
         style={{ cursor: "pointer" }}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          setTyping(false);
+          setOpen(!open);
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
+            setTyping(false);
             setOpen(!open);
           }
         }}
       />
-      {open && (
+      {open && !typing && (
         <SearchList
           options={options}
           onPick={pick}
           onClose={() => setOpen(false)}
           placeholder="Search your department"
         />
+      )}
+      {open && typing && (
+        <div className="dp-box">
+          <form className="up" onSubmit={saveTyped} noValidate>
+            <label className="up-title" htmlFor="dp-custom">
+              Type your course
+            </label>
+            <input
+              id="dp-custom"
+              className="up-input"
+              type="text"
+              autoFocus
+              autoComplete="off"
+              maxLength={60}
+              value={draft}
+              placeholder="e.g. Marine Biology"
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setErr("");
+              }}
+            />
+            {err && <p className="up-empty" role="alert">{err}</p>}
+            <button type="submit" className="dp-add">
+              Save course
+            </button>
+            <button type="button" className="dp-close" onClick={() => setTyping(false)}>
+              Back to the list
+            </button>
+          </form>
+        </div>
       )}
     </>
   );

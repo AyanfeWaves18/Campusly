@@ -149,6 +149,7 @@ export default function Onboarding() {
   async function useAnotherAccount() {
     await supabase.auth.signOut();
     setLoggedIn(false);
+    save("uni", "");
     save("adult_pending", false);
     navigate("/login", { replace: true });
   }

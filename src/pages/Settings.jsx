@@ -16,6 +16,7 @@ import {
   currentTheme,
   deleteMyAccount,
   getUser,
+  save,
   setLoggedIn,
   toggleTheme,
 } from "../utils/storage.js";
@@ -120,6 +121,7 @@ export default function Settings() {
     clearChatCaches();
     await supabase.auth.signOut();
     setLoggedIn(false);
+    save("uni", "");
     navigate("/login");
   }
 
@@ -143,6 +145,7 @@ export default function Settings() {
     clearChatCaches();
     await supabase.auth.signOut({ scope: "local" });
     deleteMyAccount(user);
+    save("uni", "");
     applyTheme();
     navigate("/");
   }
