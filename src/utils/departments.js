@@ -104,7 +104,6 @@ const SHARED = [
   "Medicine and Surgery",
   "Microbiology",
   "Mining Engineering",
-  "MLS",
   "Music",
   "Nursing",
   "Nutrition and Dietetics",
