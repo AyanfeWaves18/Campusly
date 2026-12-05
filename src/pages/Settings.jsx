@@ -11,6 +11,7 @@ import { removeAllMyVoiceNotes } from "../lib/voice.js";
 import { changeMyPassword, saveProfileToCloud } from "../lib/profile.js";
 import { fetchMyBlocks, unblockPerson } from "../lib/blocks.js";
 import { clearChatCaches } from "../lib/chatCache.js";
+import { fetchMyShowOnline, saveShowOnline } from "../lib/presence.js";
 import {
   applyTheme,
   currentTheme,
@@ -40,6 +41,7 @@ export default function Settings() {
   const [blocksLoading, setBlocksLoading] = useState(true);
   const [unblocking, setUnblocking] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const [showOnline, setShowOnline] = useState(true);
 
   async function loadBlocks() {
     const res = await fetchMyBlocks();
@@ -50,8 +52,20 @@ export default function Settings() {
 
   useEffect(() => {
     loadBlocks();
+    fetchMyShowOnline().then(setShowOnline);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Shows the change at once, then saves it. If saving fails, the switch goes back.
+  async function toggleShowOnline() {
+    const next = !showOnline;
+    setShowOnline(next);
+    const res = await saveShowOnline(next);
+    if (res.error) {
+      setShowOnline(!next);
+      toast(res.error, "err");
+    }
+  }
 
   async function saveName(e) {
     e.preventDefault();
@@ -199,6 +213,10 @@ export default function Settings() {
           <label className="in-toggle">
             <span>Hide my profile from my department</span>
             <input type="checkbox" checked={!!user.privacy?.hideDept} onChange={() => togglePrivacy("hideDept")} />
+          </label>
+          <label className="in-toggle">
+            <span>Show when I'm online</span>
+            <input type="checkbox" checked={showOnline} onChange={toggleShowOnline} />
           </label>
         </div>
 

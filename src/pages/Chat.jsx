@@ -17,6 +17,7 @@ import { fetchPerson } from "../lib/people.js";
 import { likePerson } from "../lib/likes.js";
 import { loadVoiceUrls, sendVoiceNote } from "../lib/voice.js";
 import { fetchInvitesWith, respondToInvite, subscribeToInvites } from "../lib/invites.js";
+import { fetchPresence, startPresence } from "../lib/presence.js";
 import {
   fetchChatState,
   fetchMessages,
@@ -128,6 +129,7 @@ export default function Chat() {
   const [sending, setSending] = useState(false);
   const [sendingVoice, setSendingVoice] = useState(false);
   const [peer, setPeer] = useState(null); // what the other person is doing: "typing" | "recording" | null
+  const [presence, setPresence] = useState(null); // "online" | "offline" | null (they keep it private)
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [busyLike, setBusyLike] = useState(false);
@@ -358,6 +360,32 @@ export default function Chat() {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, invites, peer, sendingVoice, waiting]);
 
+  // This screen has no tab bar, so it keeps you showing as online while you chat
+  useEffect(() => startPresence(), []);
+
+  // Is the other person online? Checked now, every 30 seconds, and when you come back to the app.
+  // Nothing shows if they keep it private.
+  useEffect(() => {
+    if (status !== "ok" || offline || person?.gone) {
+      setPresence(null);
+      return;
+    }
+    let cancelled = false;
+    const check = async () => {
+      if (document.visibilityState !== "visible") return;
+      const res = await fetchPresence([id]);
+      if (!cancelled) setPresence(res.map[id] || null);
+    };
+    check();
+    const timer = setInterval(check, 30000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [id, status, offline, person?.gone]);
+
   const canSend = chat.state === "matched" || chat.state === "open";
 
   // On a computer the cursor is ready as soon as the chat opens
@@ -559,9 +587,22 @@ export default function Chat() {
         </button>
         <Who {...whoProps} className="ch-who">
           <Avatar photo={person.photoUrls?.[0]} name={person.gone ? "?" : name} bg={bg} fg={fg} size={36} />
-          <span className="ch-name">
-            {name}
-            {person.verified && <i className="ti ti-rosette-discount-check vb"></i>}
+          <span style={{ display: "flex", flexDirection: "column", minWidth: 0, lineHeight: 1.25 }}>
+            <span className="ch-name">
+              {name}
+              {person.verified && <i className="ti ti-rosette-discount-check vb"></i>}
+            </span>
+            {presence && (
+              <small
+                style={{
+                  fontSize: "0.72rem",
+                  fontWeight: 600,
+                  color: presence === "online" ? "#1D9E75" : "var(--muted)",
+                }}
+              >
+                {presence === "online" ? "● Online" : "Offline"}
+              </small>
+            )}
           </span>
         </Who>
         {!person.gone && (

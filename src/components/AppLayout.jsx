@@ -9,6 +9,7 @@ import { currentTheme, getUser, isLoggedIn, toggleTheme } from "../utils/storage
 import { supabase } from "../lib/supabase.js";
 import { syncUser } from "../lib/auth.js";
 import { fetchMyGoingEvents } from "../lib/events.js";
+import { startPresence } from "../lib/presence.js";
 import "./AppLayout.css";
 
 const tabs = [
@@ -88,6 +89,12 @@ export default function AppLayout({ children }) {
       clearInterval(reload);
     };
   }, [ok, needsWelcome, needsConfirm, toast]);
+
+  // Tells the database you're in the app, so people can see you as online (if you allow it)
+  useEffect(() => {
+    if (!ok || needsWelcome || needsConfirm) return;
+    return startPresence();
+  }, [ok, needsWelcome, needsConfirm]);
 
   if (!ok || needsWelcome || needsConfirm) return null;
 
