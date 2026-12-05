@@ -10,7 +10,7 @@ import { load, save } from "../utils/storage.js";
 import { checkPassword, passwordRules } from "../utils/validate.js";
 import { signInUser, signInWithGoogle, signUpUser } from "../lib/auth.js";
 import { checkInvite, getRequireInvite, normCode } from "../lib/codes.js";
-import { departmentsFor } from "../utils/departments.js";
+import { allDepartments, departmentsFor } from "../utils/departments.js";
 import {
   levels,
   genders,
@@ -149,17 +149,15 @@ export default function Auth({ mode }) {
     const has = form.interests.includes(item);
     setField("interests", has ? form.interests.filter((i) => i !== item) : [...form.interests, item]);
   }
-  // Each school has its own departments, so a new school clears choices that don't exist there
+  // Each school has its own departments, so a new school clears a course that doesn't exist there
   function chooseUni(name) {
     const list = departmentsFor(name);
-    const prefs = form.deptPrefs.filter((d) => list.includes(d));
     setUni(name);
     save("uni", name);
     setShowUni(false);
     setForm({
       ...form,
       department: list.includes(form.department) ? form.department : "",
-      deptPrefs: prefs.length ? prefs : ["Any department"],
     });
     setError("");
   }
@@ -436,7 +434,7 @@ export default function Auth({ mode }) {
 
               <label>Departments you'd like to meet</label>
               <DeptMulti
-                options={departmentsFor(uni)}
+                options={allDepartments()}
                 value={form.deptPrefs}
                 onChange={(v) => setField("deptPrefs", v)}
               />

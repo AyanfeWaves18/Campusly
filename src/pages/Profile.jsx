@@ -11,7 +11,7 @@ import { getUser } from "../utils/storage.js";
 import { completeness, formatWhen } from "../utils/data.js";
 import { fetchMyGoingEvents } from "../lib/events.js";
 import { fetchCompanions } from "../lib/invites.js";
-import { departmentsFor } from "../utils/departments.js";
+import { allDepartments, departmentsFor } from "../utils/departments.js";
 import {
   levels,
   interestsList,
@@ -89,7 +89,7 @@ export default function Profile() {
   // The departments you'd like to meet. With none chosen it means "Any department".
   const prefs = draft.deptPrefs?.length ? draft.deptPrefs : [ANY];
 
-  // Only the departments of your own school are offered
+  // Your own department comes from your school's list. The ones you'd like to meet come from every school.
   const deptOptions = departmentsFor(user.uni);
 
   // Opens the editor (if it isn't open already) and points at one part of it
@@ -279,7 +279,7 @@ export default function Profile() {
               <label>Departments you'd like to meet</label>
               <div id="pf-depts">
                 <DeptMulti
-                  options={deptOptions}
+                  options={allDepartments()}
                   value={prefs}
                   onChange={(v) => setDraft({ ...draft, deptPrefs: v })}
                 />

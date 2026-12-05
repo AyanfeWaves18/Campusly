@@ -9,7 +9,7 @@ import { SCHOOL_LISTS_5 } from "./schoolLists5.js";
 const BY_UNI = {
   "Crawford University": CRAWFORD,
   ...SCHOOL_LISTS,
-  ...SCHOOL_LISTS_2,  
+  ...SCHOOL_LISTS_2,
   ...SCHOOL_LISTS_3,
   ...SCHOOL_LISTS_4,
   ...SCHOOL_LISTS_5,
@@ -148,6 +148,22 @@ const SHARED = [
 ];
 
 export const hasOwnList = (uni) => !!BY_UNI[uni];
+
+// Every department from every school, once each, A to Z. "Other" is left out.
+let ALL_CACHE = null;
+export function allDepartments() {
+  if (ALL_CACHE) return ALL_CACHE;
+  const seen = new Map();
+  for (const list of [SHARED, ...Object.values(BY_UNI)]) {
+    for (const d of list) {
+      if (d === "Other" || d === "Any department") continue;
+      const k = d.toLowerCase();
+      if (!seen.has(k)) seen.set(k, d);
+    }
+  }
+  ALL_CACHE = [...seen.values()].sort((a, b) => a.localeCompare(b));
+  return ALL_CACHE;
+}
 
 // The departments to show for a school. "Other" is always last, in case a course is missing.
 export function departmentsFor(uni) {
