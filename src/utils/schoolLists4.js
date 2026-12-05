@@ -179,8 +179,8 @@ export const SCHOOL_LISTS_4 = {
     "Statistics",
     "Zoology",
   ],
-  // NOT IN THE PICKER YET
-  "Bauchi State University, Gadau": [
+  
+  "Bauchi State University (BSU)": [
     "Accounting",
     "Agricultural Engineering",
     "Agricultural Science and Education",
@@ -253,8 +253,8 @@ export const SCHOOL_LISTS_4 = {
     "Radiography and Radiation Science",
     "Statistics",
   ],
-  // NOT IN THE PICKER YET
-  "Benue State University, Makurdi": [
+  
+  "Benue State University": [
     "Accountancy/Accounting",
     "Advertising",
     "Anatomy",
@@ -443,8 +443,8 @@ export const SCHOOL_LISTS_4 = {
     "Theatre Arts",
     "Urban and Regional Planning",
   ],
-  // NOT IN THE PICKER YET
-  "University of Cross River State": [
+  
+  "University of Cross River State (UNICROSS)": [
     "Accounting",
     "Agricultural Science and Education",
     "Agriculture",
@@ -981,8 +981,8 @@ export const SCHOOL_LISTS_4 = {
     "Teacher Education Science",
     "Zoology",
   ],
-  // NOT IN THE PICKER YET
-  "Ibrahim Badamasi Babangida University, Lapai": [
+  
+  "Ibrahim Badamasi Babangida University": [
     "Accounting",
     "Actuarial Science",
     "Adult Education",
@@ -1034,7 +1034,7 @@ export const SCHOOL_LISTS_4 = {
     "Transport Management",
     "Zoology",
   ],
-  // NOT IN THE PICKER YET
+  
   "Ignatius Ajuru University of Education": [
     "Agricultural Science and Education",
     "Agriculture",
@@ -1162,8 +1162,8 @@ export const SCHOOL_LISTS_4 = {
     "Statistics",
     "Theatre Arts",
   ],
-  // NOT IN THE PICKER YET
-  "Kano University of Science and Technology, Wudil": [
+  
+  "Kano University of Science and Technology (KUST)": [
     "Agricultural Engineering",
     "Agricultural Science and Education",
     "Agriculture",
@@ -1257,8 +1257,8 @@ export const SCHOOL_LISTS_4 = {
     "Woodwork Technology Education",
     "Zoology",
   ],
-  // NOT IN THE PICKER YET
-  "Kogi State University, Kabba": [
+  
+  "Kogi State University (KSU)": [
     "Agriculture",
     "Arabic Language and Literature",
     "Biochemistry",
@@ -1495,8 +1495,8 @@ export const SCHOOL_LISTS_4 = {
     "Vocational Industrial Education",
     "Zoology",
   ],
-  // NOT IN THE PICKER YET
-  "Northwest University, Kano": [
+  
+  "Northwest University": [
     "Accounting",
     "Anatomy",
     "Arabic Studies",

@@ -3,6 +3,7 @@ import { SCHOOL_LISTS } from "./schoolLists.js";
 import { SCHOOL_LISTS_2 } from "./schoolLists2.js";
 import { SCHOOL_LISTS_3 } from "./schoolLists3.js";
 import { SCHOOL_LISTS_4 } from "./schoolLists4.js";
+import { SCHOOL_LISTS_5 } from "./schoolLists5.js";
 
 // What each school really offers. Crawford is here; every other school lives in schoolLists.js.
 const BY_UNI = {
@@ -11,6 +12,7 @@ const BY_UNI = {
   ...SCHOOL_LISTS_2,  
   ...SCHOOL_LISTS_3,
   ...SCHOOL_LISTS_4,
+  ...SCHOOL_LISTS_5,
 };
 
 // Until a school's own list is added, its students see this shared list of common courses.

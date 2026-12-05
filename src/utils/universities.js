@@ -42,6 +42,11 @@ const FEDERAL = [
   "Alex Ekwueme Federal University, Ndufu-Alike",
   "Federal University of Health Sciences, Otukpo",
   "Federal University of Health Sciences, Azare",
+  "University of Uyo",
+  "Federal University of Technology, Ikot-Abasi",
+  "David Nweze Umahi Federal University of Health Sciences, Uburu",
+  "Federal University of Agriculture, Zuru",
+  "Federal University, Gashua",
 ];
 
 const STATE = [
@@ -86,11 +91,12 @@ const STATE = [
   "Dennis Osadebay University",
   "Bauchi State University (BSU)",
   "Benue State University",
-  "University of Cross River State",
+  "University of Cross River State (UNICROSS)",
   "Ibrahim Badamasi Babangida University",
   "Ignatius Ajuru University of Education",
   "Kano University of Science and Technology (KUST)",
   "Kogi State University (KSU)",
+  "Northwest University",
 ];
 
 // Pan-Atlantic University and Baze University were the school names to the STATE list in universities.js:
