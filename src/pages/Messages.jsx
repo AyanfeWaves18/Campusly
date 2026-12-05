@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import AppLayout from "../components/AppLayout.jsx";
 import Avatar from "../components/Avatar.jsx";
 import { useToast } from "../components/Toast.jsx";
+import { getUser } from "../utils/storage.js";
 import { useUnread } from "../components/Unread.jsx";
 import { complimentPresets, reportReasons } from "../utils/options.js";
 import { fetchConversations, fetchRequests, passPerson, subscribeToInbox } from "../lib/chat.js";
@@ -27,6 +28,35 @@ const COLORS = [
   ["#B5D4F4", "#0C447C"],
 ];
 const colorFor = (id) => COLORS[[...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
+
+// A small copy of your chat and request lists, so the page still opens with no internet.
+// It uses the same "campusly_cc_" start as the saved chats, so logging out wipes it too.
+const listKey = () => {
+  const me = getUser()?.id;
+  return me ? `campusly_cc_list_${me}` : null;
+};
+
+function saveList(chats, requests) {
+  const key = listKey();
+  if (!key) return;
+  const lean = (x) => ({ ...x, person: { ...x.person, photoUrl: null } });
+  try {
+    localStorage.setItem(key, JSON.stringify({ chats: chats.map(lean), requests: requests.map(lean) }));
+  } catch {
+    // storage full or blocked: the list just won't open offline
+  }
+}
+
+function loadList() {
+  const key = listKey();
+  if (!key) return null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) || "null");
+    return saved && Array.isArray(saved.chats) && Array.isArray(saved.requests) ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 function time(t) {
   const d = new Date(t);
@@ -103,10 +133,14 @@ function MessagesBody() {
   const toast = useToast();
   const { byPartner } = useUnread();
   const [tab, setTab] = useState("chats");
-  const [chats, setChats] = useState([]);
-  const [requests, setRequests] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [saved] = useState(() => loadList());
+  const [chats, setChats] = useState(saved?.chats || []);
+  const [requests, setRequests] = useState(saved?.requests || []);
+  const [loading, setLoading] = useState(!saved);
   const [error, setError] = useState("");
+  const [offline, setOffline] = useState(false);
+  // True once there is a list on screen, so a failed refresh keeps it instead of showing an error
+  const haveList = useRef(!!saved);
   const [busy, setBusy] = useState(null);
   const [groupUnread, setGroupUnread] = useState(0);
 
@@ -118,17 +152,20 @@ function MessagesBody() {
 
   const load = useCallback(async (showSkeleton) => {
     if (showSkeleton) setLoading(true);
+    const fail = (msg) => {
+      if (haveList.current) setOffline(true);
+      else setError(msg);
+      setLoading(false);
+    };
     const [c, r] = await Promise.all([fetchConversations(), fetchRequests()]);
     if (c.error || r.error) {
-      setError(c.error || r.error);
-      setLoading(false);
+      fail(c.error || r.error);
       return;
     }
     const ids = [...new Set([...c.chats.map((x) => x.partner_id), ...r.requests.map((x) => x.partner_id)])];
     const res = await fetchPeopleByIds(ids);
     if (res.error) {
-      setError(res.error);
-      setLoading(false);
+      fail(res.error);
       return;
     }
     const byId = new Map((res.people || []).map((p) => [p.id, p]));
@@ -137,16 +174,19 @@ function MessagesBody() {
     const gone = await fetchGonePartners(missing);
     const personFor = (pid) =>
       byId.get(pid) || (gone.has(pid) ? { id: pid, name: "Unavailable account", photoUrl: null, gone: true } : null);
+    const nextChats = c.chats
+      .filter((x) => personFor(x.partner_id))
+      .map((x) => ({ ...x, person: personFor(x.partner_id) }))
+      .sort((a, b) => new Date(b.last_at) - new Date(a.last_at));
+    const nextRequests = r.requests
+      .filter((x) => byId.has(x.partner_id))
+      .map((x) => ({ ...x, person: byId.get(x.partner_id) }));
     setError("");
-    setChats(
-      c.chats
-        .filter((x) => personFor(x.partner_id))
-        .map((x) => ({ ...x, person: personFor(x.partner_id) }))
-        .sort((a, b) => new Date(b.last_at) - new Date(a.last_at))
-    );
-    setRequests(
-      r.requests.filter((x) => byId.has(x.partner_id)).map((x) => ({ ...x, person: byId.get(x.partner_id) }))
-    );
+    setOffline(false);
+    setChats(nextChats);
+    setRequests(nextRequests);
+    haveList.current = true;
+    saveList(nextChats, nextRequests);
     setLoading(false);
   }, []);
 
@@ -246,6 +286,12 @@ function MessagesBody() {
           {newCount > 0 && <span className="tab-count">{show(newCount)}</span>}
         </button>
       </div>
+
+      {offline && (tab === "chats" || tab === "requests") && (
+        <p className="pg-sub" style={{ margin: "-4px 0 12px" }}>
+          <i className="ti ti-wifi-off"></i> You're offline. Showing your last saved list.
+        </p>
+      )}
 
       {tab !== "compliments" && tab !== "groups" && loading && (
         <>
