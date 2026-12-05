@@ -6,7 +6,7 @@ import ForgotForm from "../components/ForgotForm.jsx";
 import Logo from "../components/Logo.jsx";
 import DeptPicker, { DeptMulti } from "../components/DeptPicker.jsx";
 import UniPicker from "../components/UniPicker.jsx";
-import { getUser, load, save } from "../utils/storage.js";
+import { load, save } from "../utils/storage.js";
 import { checkPassword, passwordRules } from "../utils/validate.js";
 import { signInUser, signInWithGoogle, signUpUser } from "../lib/auth.js";
 import { checkInvite, getRequireInvite, normCode } from "../lib/codes.js";
@@ -94,8 +94,9 @@ export default function Auth({ mode }) {
   const urlCode = normCode(new URLSearchParams(location.search).get("code"));
   if (urlCode) save("invite_code", urlCode);
 
-  // The university must be chosen on the landing page first
-  const [uni, setUni] = useState(() => location.state?.uni || load("uni", "") || getUser()?.uni || "");
+  // Only a school picked on the landing page carries over. Otherwise it starts empty,
+  // so nobody sees the school of whoever used this phone before.
+  const [uni, setUni] = useState(() => location.state?.uni || "");
   const [showUni, setShowUni] = useState(false);
 
   const [step, setStep] = useState(1);
@@ -125,16 +126,10 @@ export default function Auth({ mode }) {
 
   const [login, setLogin] = useState({ id: "", password: "" });
 
-  useEffect(() => {
-    if (!uni) navigate("/", { replace: true });
-  }, [uni, navigate]);
-
   // Ask whether a code is required right now
   useEffect(() => {
     if (mode === "signup") getRequireInvite().then(setNeedCode);
   }, [mode]);
-
-  if (!uni) return null;
 
   // A security-check token works only once, so ask for a fresh one after every attempt
   function spendCaptcha() {
@@ -247,6 +242,10 @@ export default function Auth({ mode }) {
 
   async function finishSignup(e) {
     e.preventDefault();
+    if (!uni) {
+      setError("Choose your university.");
+      return;
+    }
     if (!form.gender || !form.department || !form.level || !form.interestedIn || !form.lookingFor) {
       setError("Fill in your gender, department, level, and what you're looking for.");
       return;
