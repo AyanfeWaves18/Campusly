@@ -119,12 +119,13 @@ export default function Feed() {
     return [...byName.values()].sort((a, b) => a.value.localeCompare(b.value));
   }, [people]);
 
-  // The department filter lists every department from every school. Once a school is chosen on
-  // Other campuses it lists that school's. Courses people typed in themselves are added too,
-  // so those people can be found.
+  // The department filter: your own school's departments on My campus. On Other campuses it lists
+  // every department from every school, or just the chosen school's once you pick one.
+  // Courses people typed in themselves are added too, so those people can be found.
   const deptOptions = useMemo(() => {
     const chosen = scope === "other" && filters.uni;
-    const base = (chosen ? departmentsFor(filters.uni) : allDepartments()).filter((d) => d !== "Other");
+    const pool = scope !== "other" ? departmentsFor(me.uni) : chosen ? departmentsFor(filters.uni) : allDepartments();
+    const base = pool.filter((d) => d !== "Other");
     const seen = new Set(base.map((d) => d.toLowerCase()));
     const out = [...base];
     people.forEach((p) => {
@@ -136,7 +137,7 @@ export default function Feed() {
       }
     });
     return out.sort((a, b) => a.localeCompare(b));
-  }, [scope, filters.uni, people]);
+  }, [scope, me.uni, filters.uni, people]);
 
   const deptItems = useMemo(() => deptOptions.map((d) => ({ value: d })), [deptOptions]);
 
