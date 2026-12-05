@@ -209,7 +209,9 @@ export default function Events() {
                   <Avatar photo={p.photoUrl} name={p.name} bg={bg} fg={fg} />
                   <div className="row-main">
                     <b>{p.name}</b>
-                    <span>{p.department}</span>
+                    <span>
+                      {[p.department, p.uni && p.uni !== me.uni ? p.uni : ""].filter(Boolean).join(" · ")}
+                    </span>
                   </div>
                 </button>
               );
