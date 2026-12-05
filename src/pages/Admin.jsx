@@ -23,6 +23,7 @@ import {
 } from "../lib/admin.js";
 import AdminInvites from "../components/AdminInvites.jsx";
 import AdminGroups from "../components/AdminGroups.jsx";
+import AdminSchools from "../components/AdminSchools.jsx";
 import AdminPilot from "../components/AdminPilot.jsx";
 import "../components/Modals.css";
 import "./Inner.css";
@@ -407,6 +408,7 @@ export default function Admin() {
           <button className={tab === "people" ? "on" : ""} onClick={() => setTab("people")}>People</button>
           <button className={tab === "activity" ? "on" : ""} onClick={() => setTab("activity")}>Activity</button>
           <button className={tab === "invites" ? "on" : ""} onClick={() => setTab("invites")}>Invites</button>
+          <button className={tab === "schools" ? "on" : ""} onClick={() => setTab("schools")}>Schools</button>
         </div>
 
                 {tab === "overview" && <AdminPilot />}
@@ -603,6 +605,8 @@ export default function Admin() {
                    {tab === "invites" && <AdminInvites />}
                    
         {tab === "groups" && <AdminGroups onPerson={setPersonId} onChanged={load} />}
+
+        {tab === "schools" && <AdminSchools />}
 
         {/* ACTIVITY */}
         {tab === "activity" &&
