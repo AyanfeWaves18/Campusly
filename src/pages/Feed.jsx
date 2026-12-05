@@ -1,435 +1,460 @@
-import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import AppLayout from "../components/AppLayout.jsx";
-import Avatar from "../components/Avatar.jsx";
-import CalendarSheet from "../components/CalendarSheet.jsx";
-import DeptPicker, { DeptMulti } from "../components/DeptPicker.jsx";
-import Lightbox from "../components/Lightbox.jsx";
-import { XIcon } from "../components/Icons.jsx";
+import { DotsIcon, FilterIcon } from "../components/Icons.jsx";
+import { ReportModal, ComplimentModal, Tour } from "../components/Modals.jsx";
+import { PullIndicator, usePullToRefresh } from "../components/PullToRefresh.jsx";
 import { useToast } from "../components/Toast.jsx";
-import { getUser } from "../utils/storage.js";
-import { completeness, formatWhen } from "../utils/data.js";
-import { fetchMyGoingEvents } from "../lib/events.js";
-import { fetchCompanions } from "../lib/invites.js";
+import { NotifyBanner } from "../components/NotifyCard.jsx";
+import { getUser, load, save } from "../utils/storage.js";
+import { completeness } from "../utils/data.js";
+import { levels, genders } from "../utils/options.js";
+import FilterPicker from "../components/FilterPicker.jsx";
 import { allDepartments, departmentsFor } from "../utils/departments.js";
-import {
-  levels,
-  interestsList,
-  promptQuestions,
-  interestedInOptions,
-  lookingForOptions,
-} from "../utils/options.js";
-import { saveProfileToCloud } from "../lib/profile.js";
-import { addPhoto, loadPhotoUrls, removePhoto as removePhotoFromCloud, MAX_PHOTOS } from "../lib/photos.js";
-import "./Inner.css";
+import { UNIVERSITIES } from "../utils/universities.js";
+import { fetchPeople, fetchMyOpen, setOtherCampuses } from "../lib/people.js";
+import { fetchMyLikes, likePerson, unlikePerson } from "../lib/likes.js";
+import { syncPush } from "../lib/push.js";
+import "./Feed.css";
 
-const ANY = "Any department";
+const COLORS = [
+  ["#F4C0D1", "#72243E"],
+  ["#CECBF6", "#3C3489"],
+  ["#F5C4B3", "#712B13"],
+  ["#9FE1CB", "#085041"],
+  ["#FAC775", "#633806"],
+  ["#C0DD97", "#27500A"],
+  ["#B5D4F4", "#0C447C"],
+];
+const colorFor = (id) => COLORS[[...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
 
-export default function Profile() {
+export default function Feed() {
+  const navigate = useNavigate();
   const toast = useToast();
-  const [user, setUser] = useState(() => getUser() || {});
-  const [draft, setDraft] = useState(user);
-  const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [urls, setUrls] = useState({});
-  const [viewIndex, setViewIndex] = useState(null);
-  const [calEvent, setCalEvent] = useState(null);
-  const [focusOn, setFocusOn] = useState(null); // "bio" | "prompt" | "interests"
-  const fileRef = useRef(null);
+  const me = getUser() || {};
+  const { pct, next } = completeness(me);
 
-  // Photos are stored in the cloud as file paths. Old on-device test photos are ignored.
-  const paths = (user.photos || []).filter((p) => typeof p === "string" && !p.startsWith("data:"));
+  const [people, setPeople] = useState([]);
+  const [likes, setLikes] = useState([]);
+  const [busyLike, setBusyLike] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [scope, setScope] = useState(() => load("feed_scope", "campus"));
+  const [openToOthers, setOpenToOthers] = useState(() => load("other_open", false));
+  const [switching, setSwitching] = useState(false);
+  const [mode, setMode] = useState(() => load("mode", ""));
+  const [filters, setFilters] = useState({ department: "", level: "", gender: "", uni: "" });
+  const [showFilters, setShowFilters] = useState(false);
+  const [blocked, setBlocked] = useState(() => load("blocked", []));
+  const [seed, setSeed] = useState(0);
+  const [report, setReport] = useState(null);
+  const [compliment, setCompliment] = useState(null);
+  const [tour, setTour] = useState(false);
 
-  const { pct, items } = completeness(user);
-  const [myEvents, setMyEvents] = useState([]);
-  const [withNames, setWithNames] = useState({});
+  // The newest scope, so refreshing and reloading always use the one on screen
+  const scopeRef = useRef(scope);
+  // Counts loads, so a slow answer for a campus you already left never replaces the one on screen
+  const reqId = useRef(0);
+  // The newest "visible to other campuses" value, for the same reason. The last known value is kept
+  // on the device, so the page doesn't flash the wrong message while it checks.
+  const openRef = useRef(load("other_open", false));
+  function setOpen(v) {
+    openRef.current = v;
+    setOpenToOthers(v);
+    save("other_open", v);
+  }
+
+  async function loadPeople(showSkeleton, s = scopeRef.current) {
+    const id = ++reqId.current;
+    if (showSkeleton) setLoading(true);
+    // While the switch is off, nobody on other campuses can be seen, so there is nothing to ask for
+    if (s === "other" && !openRef.current) {
+      setLoadError("");
+      setPeople([]);
+      setLoading(false);
+      return;
+    }
+    const [res, likesRes] = await Promise.all([fetchPeople(me.id, me.uni, s), fetchMyLikes()]);
+    if (id !== reqId.current) return; // a newer load has started, so drop this one
+    if (res.error) {
+      setLoadError(res.error);
+    } else {
+      setLoadError("");
+      setPeople(res.people);
+    }
+    if (!likesRes.error) setLikes(likesRes.ids);
+    setLoading(false);
+  }
+
   useEffect(() => {
-    fetchMyGoingEvents().then((res) => setMyEvents(res.events));
-    fetchCompanions().then((res) => setWithNames(res.map));
+    (async () => {
+      syncPush(me.id); // keeps this phone connected for notifications, if they are on
+      const open = await fetchMyOpen(me.id);
+      setOpen(open);
+      await loadPeople(true, scopeRef.current);
+      if (!load("tour_done", false)) setTour(true);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The photo bucket is private, so ask for temporary viewing links
-  useEffect(() => {
-    let cancelled = false;
-    loadPhotoUrls(paths).then((map) => {
-      if (!cancelled) setUrls(map);
+  // Pull down at the top of the page to refresh
+  async function refresh() {
+    await loadPeople(false);
+    setBlocked(load("blocked", []));
+    setSeed((s) => s + 1);
+    toast("Feed refreshed");
+  }
+  const { pull, refreshing } = usePullToRefresh(refresh);
+
+  // Every university on the list, plus any school people typed in themselves, A to Z.
+  // Searching works on the full name or the short name, like UNILAG.
+  const uniOptions = useMemo(() => {
+    const byName = new Map();
+    Object.values(UNIVERSITIES)
+      .flat()
+      .forEach((u) => byName.set(u.name, { value: u.name, hint: u.short }));
+    people.forEach((p) => {
+      if (p.uni && !byName.has(p.uni)) byName.set(p.uni, { value: p.uni, hint: "" });
     });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paths.join("|")]);
+    return [...byName.values()].sort((a, b) => a.value.localeCompare(b.value));
+  }, [people]);
 
-  // After the editor opens from a checklist item, scroll to the right spot and focus it
-  useEffect(() => {
-    if (!editing || !focusOn) return;
-    const el = document.getElementById(`pf-${focusOn}`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") el.focus({ preventScroll: true });
-    }
-    setFocusOn(null);
-  }, [editing, focusOn]);
-
-  function change(e) {
-    setDraft({ ...draft, [e.target.name]: e.target.value });
-  }
-  function setPrompt(q, value) {
-    setDraft({ ...draft, prompts: { ...draft.prompts, [q]: value } });
-  }
-  function toggleInterest(i) {
-    const has = draft.interests?.includes(i);
-    setDraft({
-      ...draft,
-      interests: has ? draft.interests.filter((x) => x !== i) : [...(draft.interests || []), i],
+  // The department filter lists every department from every school. Once a school is chosen on
+  // Other campuses it lists that school's. Courses people typed in themselves are added too,
+  // so those people can be found.
+  const deptOptions = useMemo(() => {
+    const chosen = scope === "other" && filters.uni;
+    const base = (chosen ? departmentsFor(filters.uni) : allDepartments()).filter((d) => d !== "Other");
+    const seen = new Set(base.map((d) => d.toLowerCase()));
+    const out = [...base];
+    people.forEach((p) => {
+      if (chosen && p.uni !== filters.uni) return;
+      const d = (p.department || "").trim();
+      if (d && !seen.has(d.toLowerCase())) {
+        seen.add(d.toLowerCase());
+        out.push(d);
+      }
     });
+    return out.sort((a, b) => a.localeCompare(b));
+  }, [scope, filters.uni, people]);
+
+  const deptItems = useMemo(() => deptOptions.map((d) => ({ value: d })), [deptOptions]);
+
+  const list = useMemo(() => {
+    const out = people.filter(
+      (p) =>
+        !blocked.includes(p.id) &&
+        (!mode || p.lookingFor === mode || p.lookingFor === "Both") &&
+        (!filters.department || (p.department || "").toLowerCase() === filters.department.toLowerCase()) &&
+        (!filters.level || p.level === filters.level) &&
+        (!filters.gender || p.gender === filters.gender) &&
+        (!filters.uni || p.uni === filters.uni)
+    );
+    return seed > 0 ? [...out].sort(() => Math.random() - 0.5) : out;
+  }, [people, blocked, mode, filters, seed]);
+
+  const activeCount = [filters.department, filters.level, filters.gender, filters.uni, mode].filter(Boolean).length;
+
+  function pickScope(v) {
+    if (v === scopeRef.current) return;
+    scopeRef.current = v;
+    setScope(v);
+    save("feed_scope", v);
+    setFilters((f) => ({ ...f, uni: "", department: "" }));
+    loadPeople(true, v);
   }
 
-  // The departments you'd like to meet. With none chosen it means "Any department".
-  const prefs = draft.deptPrefs?.length ? draft.deptPrefs : [ANY];
-
-  // Your own department comes from your school's list. The ones you'd like to meet come from every school.
-  const deptOptions = departmentsFor(user.uni);
-
-  // Opens the editor (if it isn't open already) and points at one part of it
-  function startEdit(focus) {
-    if (!editing) {
-      setDraft(user);
-      setEditing(true);
-    }
-    setFocusOn(focus);
-  }
-
-  // Tapping an unfinished checklist item takes you straight to where you finish it
-  function doItem(item) {
-    if (item.done) return;
-    if (item.id === "photo") {
-      document.getElementById("pf-photos")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      fileRef.current?.click();
-    } else if (item.id === "bio") {
-      startEdit("bio");
-    } else if (item.id === "prompt") {
-      startEdit("prompt");
-    } else if (item.id === "interests") {
-      startEdit("interests");
-    }
-  }
-
-  async function saveProfile() {
-    if (!draft.name?.trim()) {
-      toast("Your name can't be empty", "err");
+  // The switch on the Other campuses page: it decides whether you see people there and they see you
+  async function toggleOpen(on) {
+    if (switching) return;
+    setSwitching(true);
+    const res = await setOtherCampuses(on);
+    setSwitching(false);
+    if (res.error) {
+      toast(res.error, "err");
       return;
     }
-    if (!draft.interestedIn || !draft.lookingFor) {
-      toast("Choose who you're interested in and what you're looking for", "err");
-      return;
+    setOpen(on);
+    if (on) {
+      toast("You're visible to other campuses.");
+      loadPeople(true, "other");
+    } else {
+      setPeople([]);
+      toast("You're not visible to other campuses until you switch it back on.");
     }
-    setSaving(true);
-    const { error } = await saveProfileToCloud({
-      name: draft.name,
-      department: draft.department,
-      level: draft.level,
-      interestedIn: draft.interestedIn,
-      lookingFor: draft.lookingFor,
-      bio: draft.bio || "",
-      interests: draft.interests || [],
-      prompts: draft.prompts || {},
-      deptPrefs: prefs,
-    });
-    setSaving(false);
-    if (error) {
-      toast(error, "err");
-      return;
-    }
-    setUser(getUser());
-    setEditing(false);
-    toast("Profile saved");
   }
 
-  async function onPhoto(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || uploading) return;
-    setUploading(true);
-    const { error } = await addPhoto(file);
-    setUploading(false);
-    if (error) {
-      toast(error, "err");
-      return;
-    }
-    setUser(getUser());
-    toast("Photo added");
+  function pickMode(v) {
+    setMode(v);
+    save("mode", v);
+  }
+  function setFilterValue(name, value) {
+    const next = { ...filters, [name]: value };
+    // A new school has its own departments, so the old department choice is dropped
+    if (name === "uni") next.department = "";
+    setFilters(next);
+  }
+  function setFilter(e) {
+    setFilterValue(e.target.name, e.target.value);
+  }
+  function clearAll() {
+    setFilters({ department: "", level: "", gender: "", uni: "" });
+    pickMode("");
   }
 
-  async function removePhoto(i) {
-    if (!window.confirm("Remove this photo?")) return;
-    const { error } = await removePhotoFromCloud(paths[i]);
-    if (error) {
-      toast(error, "err");
+  // Shows the change at once, then saves it. If saving fails, the change is undone.
+  async function toggleLike(p) {
+    if (busyLike) return;
+    const wasLiked = likes.includes(p.id);
+    setBusyLike(p.id);
+    setLikes((l) => (wasLiked ? l.filter((x) => x !== p.id) : [...l, p.id]));
+    const res = wasLiked ? await unlikePerson(p.id) : await likePerson(p.id);
+    setBusyLike(null);
+    if (res.error) {
+      setLikes((l) => (wasLiked ? [...l, p.id] : l.filter((x) => x !== p.id)));
+      toast(res.error, "err");
       return;
     }
-    setUser(getUser());
-    setViewIndex(null);
-    toast("Photo removed");
+    if (!wasLiked) {
+      if (res.match) toast(`It's a match with ${p.name}!`, "match");
+      else toast("Liked! You can send up to 3 free messages.");
+    }
   }
 
-  const answered = Object.entries(user.prompts || {}).filter(([, a]) => a);
-  // The first icebreaker that isn't answered yet is the one we point at
-  const firstOpenPrompt = promptQuestions.find((q) => !draft.prompts?.[q]) || promptQuestions[0];
+  const answered = (p) => Object.entries(p.prompts || {}).find(([, a]) => a);
 
   return (
     <AppLayout>
-      <div className="in-wrap">
-        <div className="in-card">
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 12 }}>
-            <Avatar photo={urls[paths[0]]} name={user.name} size={92} />
+      <PullIndicator pull={pull} refreshing={refreshing} top={70} />
+
+      <div className="fd-wrap">
+        {pct < 100 && (
+          <Link to="/profile" className="fd-banner">
+            <div>
+              Your profile is <b>{pct}%</b> done. {next}.
+            </div>
+            <div className="pb"><span style={{ width: `${pct}%` }}></span></div>
+          </Link>
+        )}
+
+        <NotifyBanner />
+
+        <div className="fd-mode">
+          <button className={scope === "campus" ? "on" : ""} onClick={() => pickScope("campus")}>
+            My campus
+          </button>
+          <button className={scope === "other" ? "on" : ""} onClick={() => pickScope("other")}>
+            Other campuses
+          </button>
+        </div>
+
+        {scope === "other" && (
+          <div className="fd-switchrow">
+            <div className="fd-switchtext">
+              <b>Visible to other campuses</b>
+              <span>
+                {openToOthers
+                  ? "People on other campuses who also have this on can see you."
+                  : "You're not visible to other campuses until you switch this back on."}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={openToOthers}
+              aria-label="Visible to other campuses"
+              className={`fd-switch ${openToOthers ? "on" : ""}`}
+              onClick={() => toggleOpen(!openToOthers)}
+              disabled={switching}
+            ></button>
           </div>
+        )}
 
-          {!editing ? (
-            <>
-              <div className="in-name">
-                {user.name}
-                {user.verified && <i className="ti ti-rosette-discount-check vb" title="Verified"></i>}
-              </div>
-              <div className="in-sub">{user.department} · {user.level}</div>
-
-              {answered.map(([q, a]) => (
-                <div className="in-row" key={q}><span>{q}</span><span>{a}</span></div>
-              ))}
-              <div className="in-row"><span>Campus</span><span>{user.uni}</span></div>
-              <div className="in-row"><span>Gender</span><span>{user.gender}</span></div>
-              <div className="in-row"><span>Interested in</span><span>{user.interestedIn}</span></div>
-              <div className="in-row"><span>Looking for</span><span>{user.lookingFor}</span></div>
-              <div className="in-row"><span>Meeting from</span><span>{user.deptPrefs?.join(", ")}</span></div>
-              <div className="in-row">
-                <span>Interests</span>
-                <span className="in-tags">{user.interests?.map((i) => <span key={i}>{i}</span>)}</span>
-              </div>
-              {user.bio && <div className="in-row"><span>Bio</span><span>{user.bio}</span></div>}
-
-              <div className="in-btns" style={{ marginTop: 16 }}>
-                <button className="in-btn" onClick={() => startEdit(null)}>Edit profile</button>
-                <Link to="/settings" className="in-btn ghost">Account settings</Link>
-              </div>
-            </>
-          ) : (
-            <>
-              <label>Full name</label>
-              <input name="name" value={draft.name || ""} onChange={change} />
-
-              <label htmlFor="pf-dept">Department</label>
-              <DeptPicker
-                id="pf-dept"
-                options={deptOptions}
-                value={draft.department || ""}
-                onChange={(d) => setDraft({ ...draft, department: d })}
-              />
-
-              <label>Level</label>
-              <select name="level" value={draft.level || ""} onChange={change}>
-                {levels.map((l) => <option key={l}>{l}</option>)}
-              </select>
-
-              <label>Interested in</label>
-              <div className="au-chips">
-                {interestedInOptions.map((o) => (
-                  <button
-                    type="button"
-                    key={o}
-                    className={`au-chip ${draft.interestedIn === o ? "on" : ""}`}
-                    onClick={() => setDraft({ ...draft, interestedIn: o })}
-                  >
-                    {o}
-                  </button>
-                ))}
-              </div>
-
-              <label>Looking for</label>
-              <div className="au-chips">
-                {lookingForOptions.map((o) => (
-                  <button
-                    type="button"
-                    key={o}
-                    className={`au-chip ${draft.lookingFor === o ? "on" : ""}`}
-                    onClick={() => setDraft({ ...draft, lookingFor: o })}
-                  >
-                    {o}
-                  </button>
-                ))}
-              </div>
-
-              <label>Bio</label>
-              <textarea id="pf-bio" name="bio" rows="3" maxLength="160" value={draft.bio || ""} onChange={change} />
-
-              <label>Interests</label>
-              <div className="au-chips" id="pf-interests">
-                {interestsList.map((i) => (
-                  <button
-                    type="button"
-                    key={i}
-                    className={`au-chip ${draft.interests?.includes(i) ? "on" : ""}`}
-                    onClick={() => toggleInterest(i)}
-                  >
-                    {i}
-                  </button>
-                ))}
-              </div>
-
-              <label>Departments you'd like to meet</label>
-              <div id="pf-depts">
-                <DeptMulti
-                  options={allDepartments()}
-                  value={prefs}
-                  onChange={(v) => setDraft({ ...draft, deptPrefs: v })}
-                />
-              </div>
-
-              <label>Icebreakers (answer any)</label>
-              {promptQuestions.map((q) => (
-                <div key={q}>
-                  <small style={{ color: "var(--muted)" }}>{q}</small>
-                  <input
-                    id={q === firstOpenPrompt ? "pf-prompt" : undefined}
-                    maxLength="80"
-                    value={draft.prompts?.[q] || ""}
-                    onChange={(e) => setPrompt(q, e.target.value)}
-                  />
-                </div>
-              ))}
-
-              <div className="in-btns">
-                <button className="in-btn" onClick={saveProfile} disabled={saving}>
-                  {saving ? "Saving..." : "Save changes"}
-                </button>
-                <button className="in-btn ghost" onClick={() => setEditing(false)} disabled={saving}>Cancel</button>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="in-card" id="pf-photos">
-          <h2>My photos</h2>
-          <div className="ph-grid">
-            {paths.map((p, i) => (
-              <div className="ph-item" key={p}>
-                {urls[p] ? (
-                  <img src={urls[p]} alt={`Photo ${i + 1}`} onClick={() => setViewIndex(i)} />
-                ) : (
-                  <div className="sk" style={{ width: "100%", height: "100%" }}></div>
-                )}
-                <button className="ph-x" onClick={() => removePhoto(i)} aria-label="Remove photo">
-                  <XIcon size={16} />
-                </button>
-              </div>
-            ))}
-            {paths.length < MAX_PHOTOS && (
-              <label className="ph-add">
-                <span style={{ fontSize: "1.6rem" }}>{uploading ? "..." : "+"}</span>
-                {uploading ? "Uploading" : "Add photo"}
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  onChange={onPhoto}
-                  disabled={uploading}
-                  hidden
-                />
-              </label>
-            )}
+        {scope === "other" && !openToOthers ? (
+          <div className="empty">
+            <i className="ti ti-eye-off"></i>
+            <h3>You're not visible to other campuses</h3>
+            <p>Switch it on above to see people from other universities. They'll be able to see you too.</p>
           </div>
-          <p className="ph-hint">
-            Up to {MAX_PHOTOS} photos. JPG, PNG, WEBP or GIF, max 20 MB each. Tap a photo to view it. The
-            first photo is your main one.
-          </p>
-        </div>
-
-        <div className="in-card">
-          <h2>Events I'm going to</h2>
-          {myEvents.length === 0 ? (
-            <p>
-              Nothing yet. <Link to="/events" style={{ color: "var(--pink)" }}>Browse events</Link>
-            </p>
-          ) : (
-            myEvents.map((ev) => (
-              <div className="in-row" key={ev.id}>
-                <span style={{ color: "var(--text)" }}>
-                  {ev.title}
-                  <br />
-                  <small style={{ color: "var(--muted)" }}>{formatWhen(ev.start)} · {ev.where}</small>
-                  {withNames[ev.id] && (
-                    <>
-                      <br />
-                      <small style={{ color: "var(--pink)" }}>Going with {withNames[ev.id].join(", ")}</small>
-                    </>
-                  )}
-                </span>
-                <button className="in-btn ghost" style={{ padding: "6px 14px" }} onClick={() => setCalEvent(ev)}>
-                  Calendar
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div className="in-card">
-          <h2>Profile completeness: {pct}%</h2>
-          <div className="pb" style={{ marginBottom: 14 }}><span style={{ width: `${pct}%` }}></span></div>
-          {pct < 100 && (
-            <p style={{ color: "var(--muted)", fontSize: "0.85rem", margin: "-4px 0 8px" }}>
-              Tap an item to finish it.
-            </p>
-          )}
-
-          {items.map((i) => {
-            if (i.done) {
-              return (
-                <div className="in-row" key={i.id}>
-                  <span style={{ color: "var(--text)" }}>{i.label}</span>
-                  <i className="ti ti-circle-check" style={{ color: "#1D9E75" }}></i>
-                </div>
-              );
-            }
-            if (i.id === "verify") {
-              return (
-                <div className="in-row" key={i.id}>
-                  <span style={{ color: "var(--text)" }}>{i.label}</span>
-                  <Link to="/verify" style={{ color: "var(--pink)" }}>Verify</Link>
-                </div>
-              );
-            }
-            return (
-              <div
-                className="in-row ck-tap"
-                key={i.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => doItem(i)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    doItem(i);
-                  }
-                }}
+        ) : (
+          <>
+            <div className="fd-bar">
+              <button
+                className={`fd-filter-btn ${showFilters ? "on" : ""}`}
+                onClick={() => setShowFilters(!showFilters)}
               >
-                <span style={{ color: "var(--text)" }}>{i.label}</span>
-                <span className="ck-go">
-                  {i.cta} <i className="ti ti-chevron-right"></i>
-                </span>
+                <FilterIcon size={18} /> Filters
+                {activeCount > 0 && <b className="fd-count">{activeCount}</b>}
+              </button>
+              {activeCount > 0 && (
+                <button className="fd-clear" onClick={clearAll}>Clear</button>
+              )}
+            </div>
+
+            {showFilters && (
+              <div className="fd-panel">
+                <div className="fd-mode">
+                  {[["", "All"], ["Dating", "Dates"], ["Friends", "Friends"]].map(([v, l]) => (
+                    <button key={l} className={mode === v ? "on" : ""} onClick={() => pickMode(v)}>{l}</button>
+                  ))}
+                </div>
+                <div className="fd-filters">
+                  {scope === "other" && (
+                    <FilterPicker
+                      name="uni"
+                      value={filters.uni}
+                      onChange={setFilterValue}
+                      options={uniOptions}
+                      placeholder="University"
+                      allLabel="All universities"
+                      searchLabel="Search universities"
+                    />
+                  )}
+                  <FilterPicker
+                    name="department"
+                    value={filters.department}
+                    onChange={setFilterValue}
+                    options={deptItems}
+                    placeholder="Department"
+                    allLabel="All departments"
+                    searchLabel="Search departments"
+                  />
+                  <select name="level" value={filters.level} onChange={setFilter}>
+                    <option value="">Level</option>
+                    {levels.map((l) => <option key={l}>{l}</option>)}
+                  </select>
+                  <select name="gender" value={filters.gender} onChange={setFilter}>
+                    <option value="">Gender</option>
+                    {genders.map((g) => <option key={g}>{g}</option>)}
+                  </select>
+                </div>
               </div>
-            );
-          })}
-        </div>
+            )}
+
+            {loading ? (
+              <div className="fd-list">
+                {[1, 2, 3].map((n) => (
+                  <div className="fd-card" key={n}>
+                    <div className="sk sk-photo"></div>
+                    <div className="fd-body">
+                      <div className="sk sk-line w60"></div>
+                      <div className="sk sk-line w90"></div>
+                      <div className="sk sk-line w40"></div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : loadError ? (
+              <div className="empty">
+                <i className="ti ti-wifi-off"></i>
+                <h3>Couldn't load people</h3>
+                <p>{loadError}</p>
+                <a href="/feed" onClick={(e) => { e.preventDefault(); loadPeople(true); }}>Try again</a>
+              </div>
+            ) : scope === "other" && filters.uni && !people.some((p) => p.uni === filters.uni && !blocked.includes(p.id)) ? (
+              <div className="empty">
+                <i className="ti ti-users"></i>
+                <h3>No one from this Campus has joined yet.</h3>
+                <p>Try another university, or check back soon.</p>
+              </div>
+            ) : people.length === 0 ? (
+              scope === "other" ? (
+                <div className="empty">
+                  <i className="ti ti-world"></i>
+                  <h3>No one from other campuses yet</h3>
+                  <p>People show up here once they switch on Other campuses too. Check back soon.</p>
+                </div>
+              ) : (
+                <div className="empty">
+                  <i className="ti ti-users"></i>
+                  <h3>You're early</h3>
+                  <p>No one else from your campus has joined yet. Invite your friends to Campusly.</p>
+                </div>
+              )
+            ) : list.length === 0 ? (
+              <div className="empty">
+                <i className="ti ti-mood-empty"></i>
+                <h3>No one matches these filters</h3>
+                <p>Try clearing a filter.</p>
+              </div>
+            ) : (
+              <div className="fd-list">
+                {list.map((p) => {
+                  const [bg, fg] = colorFor(p.id);
+                  const prompt = answered(p);
+                  const liked = likes.includes(p.id);
+                  return (
+                    <article className="fd-card" key={p.id}>
+                      <div
+                        className="fd-photo"
+                        style={{ background: bg, color: fg }}
+                        role="button"
+                        onClick={() => navigate(`/user/${p.id}`)}
+                      >
+                        {p.photoUrl ? (
+                          <img className="fd-img" src={p.photoUrl} alt={p.name} />
+                        ) : (
+                          <span className="fd-initial">{p.name?.[0]}</span>
+                        )}
+                        <button
+                          className="fd-dots"
+                          title="Block or report"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setReport(p);
+                          }}
+                          aria-label="Block or report"
+                        >
+                          <DotsIcon size={20} />
+                        </button>
+                      </div>
+                      <div className="fd-body">
+                        <h2 className="fd-name" onClick={() => navigate(`/user/${p.id}`)}>
+                          {p.name}
+                          {p.verified && <i className="ti ti-rosette-discount-check vb" title="Verified"></i>}
+                        </h2>
+                        <div className="fd-meta">{p.department} · {p.level}</div>
+                        {p.bio && <p>{p.bio}</p>}
+                        {prompt && (
+                          <div className="fd-prompt">
+                            <small>{prompt[0]}</small>
+                            <div>{prompt[1]}</div>
+                          </div>
+                        )}
+                        <div className="fd-tags">
+                          {p.tags.map((t) => <span key={t}>{t}</span>)}
+                          <span className="fd-campus">{p.uni}</span>
+                        </div>
+                        <div className="fd-actions">
+                          <button className={`fd-like ${liked ? "on" : ""}`} onClick={() => toggleLike(p)}>
+                            <i className="ti ti-heart"></i> {liked ? "Liked" : "Like"}
+                          </button>
+                          <button className="fd-msg" onClick={() => navigate(`/chat/${p.id}`)}>
+                            <i className="ti ti-message"></i> Message
+                          </button>
+                          <button className="fd-ico" onClick={() => setCompliment(p)} aria-label="Send anonymous compliment">
+                            <i className="ti ti-sparkles"></i>
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
-      {viewIndex !== null && urls[paths[viewIndex]] && (
-        <Lightbox
-          src={urls[paths[viewIndex]]}
-          onClose={() => setViewIndex(null)}
-          onRemove={() => removePhoto(viewIndex)}
+      {report && (
+        <ReportModal
+          profile={report}
+          onClose={() => setReport(null)}
+          onDone={() => loadPeople(false)}
         />
       )}
-      {calEvent && <CalendarSheet ev={calEvent} onClose={() => setCalEvent(null)} />}
+      {compliment && <ComplimentModal profile={compliment} onClose={() => setCompliment(null)} />}
+      {tour && <Tour onClose={() => setTour(false)} />}
     </AppLayout>
   );
 }
