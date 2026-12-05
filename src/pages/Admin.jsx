@@ -5,6 +5,7 @@ import { useToast } from "../components/Toast.jsx";
 import { getUser } from "../utils/storage.js";
 import { formatWhen } from "../utils/data.js";
 import { eventTypes } from "../utils/options.js";
+import { UNIVERSITIES } from "../utils/universities.js";
 import {
   adminFindPeople,
   adminGetProfile,
@@ -29,7 +30,13 @@ import "../components/Modals.css";
 import "./Inner.css";
 import "./Pages.css";
 
-const CAMPUSES = ["Crawford University"];
+// Every school in the picker, so an event can be set up for any of them
+const CAMPUS_GROUPS = [
+  ["Private", UNIVERSITIES.private],
+  ["Federal", UNIVERSITIES.federal],
+  ["State", UNIVERSITIES.state],
+].map(([label, list]) => [label, list.map((u) => u.name).sort((a, b) => a.localeCompare(b))]);
+const CAMPUSES = CAMPUS_GROUPS.flatMap(([, names]) => names);
 const TYPES = eventTypes.filter((t) => t !== "All");
 
 const toLocalInput = (ms) => {
@@ -40,7 +47,7 @@ const toLocalInput = (ms) => {
 
 const emptyForm = (uni) => ({
   id: null,
-  uni: uni || CAMPUSES[0],
+  uni: uni && CAMPUSES.includes(uni) ? uni : "Crawford University",
   title: "",
   type: TYPES[0],
   startsLocal: "",
@@ -246,7 +253,7 @@ export default function Admin() {
   const load = useCallback(async () => {
     const [s, e, r] = await Promise.all([
       fetchAdminStats(),
-      fetchAdminEvents(me.uni),
+      fetchAdminEvents(),
       fetchAdminReports(),
     ]);
     if (s.stats) setStats(s.stats);
@@ -444,7 +451,12 @@ export default function Admin() {
 
               <label>Campus</label>
               <select name="uni" value={form.uni} onChange={change}>
-                {CAMPUSES.map((c) => <option key={c}>{c}</option>)}
+                {!CAMPUSES.includes(form.uni) && <option>{form.uni}</option>}
+                {CAMPUS_GROUPS.map(([label, names]) => (
+                  <optgroup key={label} label={label}>
+                    {names.map((c) => <option key={c}>{c}</option>)}
+                  </optgroup>
+                ))}
               </select>
 
               <label>Description (optional)</label>
@@ -481,7 +493,7 @@ export default function Admin() {
                   <span className="ev-type">{ev.type}</span>
                   {ev.start < Date.now() && <span className="ad-pill" style={{ marginLeft: 8 }}>Past</span>}
                   <h3>{ev.title}</h3>
-                  <div className="ev-meta">{formatWhen(ev.start)} · {ev.where}</div>
+                  <div className="ev-meta">{formatWhen(ev.start)} · {ev.where} · {ev.uni}</div>
                   {ev.desc && <p>{ev.desc}</p>}
                   <div className="ad-row-actions">
                     <button className="ad-small" onClick={() => editEvent(ev)}>Edit</button>
