@@ -8,6 +8,7 @@ import { ReplyBar, ReplyQuote, previewOf, useSwipeReply } from "../components/Re
 import DayDivider, { sameDay } from "../components/DayDivider.jsx";
 import { clearDraft, getDraft, setDraft } from "../lib/drafts.js";
 import { getUser, isLoggedIn, load } from "../utils/storage.js";
+import { startPresence } from "../lib/presence.js";
 import {
   fetchGroupInfo,
   fetchGroupMessages,
@@ -155,6 +156,9 @@ export default function Group() {
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, typers.length]);
+
+  // This screen has no tab bar, so it keeps you showing as online while you chat
+  useEffect(() => startPresence(), []);
 
   // On a computer the cursor is ready as soon as the group opens
   useEffect(() => {
