@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import Footer from "./Footer.jsx";
 import Logo from "./Logo.jsx";
+import Tour, { tourSeen } from "./Tour.jsx";
 import { useToast } from "./Toast.jsx";
 import { UnreadProvider, useUnread } from "./Unread.jsx";
 import { checkReminders } from "../utils/reminders.js";
@@ -37,6 +38,7 @@ export default function AppLayout({ children }) {
   const toast = useToast();
   const [theme, setTheme] = useState(currentTheme());
   const [, setTick] = useState(0);
+  const [showTour, setShowTour] = useState(false);
   const user = getUser();
   const ok = isLoggedIn() && user;
   // A new Google account has no department yet, so it must finish its profile first
@@ -96,6 +98,21 @@ export default function AppLayout({ children }) {
     return startPresence();
   }, [ok, needsWelcome, needsConfirm]);
 
+  // First time on this account: show the app tour once, after the page has settled
+  useEffect(() => {
+    if (!ok || needsWelcome || needsConfirm) return;
+    if (tourSeen(user?.id)) return;
+    const t = setTimeout(() => setShowTour(true), 800);
+    return () => clearTimeout(t);
+  }, [ok, needsWelcome, needsConfirm, user?.id]);
+
+  // Lets Settings replay the tour ("Replay tour")
+  useEffect(() => {
+    const open = () => setShowTour(true);
+    window.addEventListener("campusly:tour", open);
+    return () => window.removeEventListener("campusly:tour", open);
+  }, []);
+
   if (!ok || needsWelcome || needsConfirm) return null;
 
   return (
@@ -107,7 +124,7 @@ export default function AppLayout({ children }) {
 
           <nav className="al-tabs">
             {tabs.map((t) => (
-              <NavLink key={t.to} to={t.to} className={({ isActive }) => (isActive ? "on" : "")}>
+              <NavLink key={t.to} to={t.to} data-tour={t.label.toLowerCase()} className={({ isActive }) => (isActive ? "on" : "")}>
                 {t.label}
                 {t.badge && <TabBadge kind={t.badge} />}
               </NavLink>
@@ -118,7 +135,7 @@ export default function AppLayout({ children }) {
             <button onClick={() => setTheme(toggleTheme())} aria-label="Switch light or dark mode">
               <i className={`ti ${theme === "dark" ? "ti-sun" : "ti-moon"}`}></i>
             </button>
-            <Link to="/settings" aria-label="Account settings"><i className="ti ti-settings"></i></Link>
+            <Link to="/settings" data-tour="settings" aria-label="Account settings"><i className="ti ti-settings"></i></Link>
           </div>
         </header>
 
@@ -127,13 +144,15 @@ export default function AppLayout({ children }) {
 
         <nav className="bn">
           {tabs.map((t) => (
-            <NavLink key={t.to} to={t.to} className={({ isActive }) => (isActive ? "on" : "")}>
+            <NavLink key={t.to} to={t.to} data-tour={t.label.toLowerCase()} className={({ isActive }) => (isActive ? "on" : "")}>
               <i className={`ti ${t.icon}`}></i>
               {t.label}
               {t.badge && <TabBadge kind={t.badge} />}
             </NavLink>
           ))}
         </nav>
+
+        {showTour && <Tour onClose={() => setShowTour(false)} />}
       </div>
     </UnreadProvider>
   );

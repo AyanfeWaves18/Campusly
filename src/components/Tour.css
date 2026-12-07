@@ -1,0 +1,115 @@
+.tg {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+}
+
+/* Stops taps on the app while the tour is open */
+.tg-block {
+  position: absolute;
+  inset: 0;
+}
+
+.tg-dim {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 8, 20, 0.66);
+}
+
+/* The bright "hole" over the thing being explained */
+.tg-hole {
+  position: absolute;
+  border-radius: 14px;
+  box-shadow: 0 0 0 9999px rgba(10, 8, 20, 0.66), 0 0 0 2px var(--pink, #ff3d81);
+  pointer-events: none;
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+
+.tg-card {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 18px 18px 14px;
+  background: var(--card, #fff);
+  color: var(--text, #1a1a1a);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border-radius: 18px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  animation: tg-in 0.2s ease;
+}
+@keyframes tg-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tg-card { animation: none; }
+  .tg-hole { transition: none; }
+}
+
+.tg-icon {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 1.8rem;
+  color: var(--pink, #ff3d81);
+}
+.tg-card h2 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+}
+.tg-card p {
+  margin: 0 0 14px;
+  color: var(--muted, #8a8794);
+  font-size: 0.95rem;
+  line-height: 1.45;
+}
+
+.tg-dots {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.tg-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border, rgba(0, 0, 0, 0.15));
+}
+.tg-dots span.on {
+  width: 18px;
+  border-radius: 4px;
+  background: var(--pink, #ff3d81);
+}
+
+.tg-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tg-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tg-link {
+  min-height: 44px;
+  padding: 0 10px;
+  border: none;
+  background: none;
+  color: var(--muted, #8a8794);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tg-btn {
+  min-height: 44px;
+  padding: 10px 22px;
+  border: none;
+  border-radius: 999px;
+  background: var(--pink, #ff3d81);
+  color: #fff;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+}

@@ -178,43 +178,10 @@ export function ComplimentModal({ profile, onClose }) {
   );
 }
 
-/* First-time tour */
-const tourSteps = [
-  { icon: "ti-flame", title: "Scroll the feed", text: "Everyone on your campus shows up in one scrolling feed. Use the filters to narrow it down." },
-  { icon: "ti-heart", title: "Tap Like", text: "Like someone you'd like to meet. If they like you back, it's a match." },
-  { icon: "ti-message", title: "Match and message", text: "Matches show up in the Matches tab. Say hi from there, or from any profile." },
-];
-
-export function Tour({ onClose }) {
-  const [i, setI] = useState(0);
-  const s = tourSteps[i];
-  const last = i === tourSteps.length - 1;
-
-  function finish() {
-    save("tour_done", true);
-    onClose();
-  }
-
-  return (
-    <div className="md-overlay center">
-      <div className="md-sheet tour">
-        <i className={`ti ${s.icon} tour-icon`}></i>
-        <h2>{s.title}</h2>
-        <p className="md-text">{s.text}</p>
-        <div className="tour-dots">
-          {tourSteps.map((_, n) => (
-            <span key={n} className={n === i ? "on" : ""}></span>
-          ))}
-        </div>
-        <div className="md-row">
-          <button className="md-btn ghost" onClick={finish}>Skip</button>
-          <button className="md-btn" onClick={() => (last ? finish() : setI(i + 1))}>
-            {last ? "Got it" : "Next"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
+/* The first-time tour now lives in Tour.jsx and starts from AppLayout.
+   This stub only keeps Feed.jsx's old import working. */
+export function Tour() {
+  return null;
 }
 
 /* Cookie / storage notice */
