@@ -17,7 +17,7 @@ import { fetchPerson } from "../lib/people.js";
 import { likePerson } from "../lib/likes.js";
 import { loadVoiceUrls, sendVoiceNote } from "../lib/voice.js";
 import { fetchInvitesWith, respondToInvite, subscribeToInvites } from "../lib/invites.js";
-import { fetchPresence, startPresence } from "../lib/presence.js";
+import { fetchPresence, startPresence, subscribeToPresence } from "../lib/presence.js";
 import {
   fetchChatState,
   fetchMessages,
@@ -363,7 +363,7 @@ export default function Chat() {
   // This screen has no tab bar, so it keeps you showing as online while you chat
   useEffect(() => startPresence(), []);
 
-  // Is the other person online? Checked now, every 30 seconds, and when you come back to the app.
+  // Is the other person online? Updates the moment it changes.
   // Nothing shows if they keep it private.
   useEffect(() => {
     if (status !== "ok" || offline || person?.gone) {
@@ -377,10 +377,13 @@ export default function Chat() {
       if (!cancelled) setPresence(res.map[id] || null);
     };
     check();
+    // Changes arrive at once. The 30-second check is a backup, and also catches someone switching it off.
+    const stop = subscribeToPresence(id, check);
     const timer = setInterval(check, 30000);
     document.addEventListener("visibilitychange", check);
     return () => {
       cancelled = true;
+      stop();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", check);
     };
