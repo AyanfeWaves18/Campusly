@@ -6,6 +6,7 @@ import ForgotForm from "../components/ForgotForm.jsx";
 import Logo from "../components/Logo.jsx";
 import DeptPicker, { DeptMulti } from "../components/DeptPicker.jsx";
 import UniPicker from "../components/UniPicker.jsx";
+import { markNewSignup, clearNewSignup } from "../components/Tour.jsx";
 import { load, save } from "../utils/storage.js";
 import { checkPassword, passwordRules } from "../utils/validate.js";
 import { signInUser, signInWithGoogle, signUpUser } from "../lib/auth.js";
@@ -184,6 +185,7 @@ export default function Auth({ mode }) {
         }
       }
     } else {
+      clearNewSignup();
       setBusy(true);
     }
     // Remember them: the Google sign-up finishes on another screen after Google sends you back
@@ -263,6 +265,7 @@ export default function Auth({ mode }) {
       return;
     }
     save("invite_code", "");
+    markNewSignup(); // only new accounts get the app tour
     if (signedIn) {
       navigate("/feed");
     } else {
@@ -286,6 +289,7 @@ export default function Auth({ mode }) {
       setError(err);
       return;
     }
+    clearNewSignup(); // logging in again never shows the tour
     navigate("/feed");
   }
 

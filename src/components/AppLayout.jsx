@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import Footer from "./Footer.jsx";
 import Logo from "./Logo.jsx";
-import Tour, { tourSeen } from "./Tour.jsx";
+import Tour, { tourPending } from "./Tour.jsx";
 import { useToast } from "./Toast.jsx";
 import { UnreadProvider, useUnread } from "./Unread.jsx";
 import { checkReminders } from "../utils/reminders.js";
@@ -98,13 +98,13 @@ export default function AppLayout({ children }) {
     return startPresence();
   }, [ok, needsWelcome, needsConfirm]);
 
-  // First time on this account: show the app tour once, after the page has settled
+  // Only right after signing up: show the app tour once, after the page has settled
   useEffect(() => {
     if (!ok || needsWelcome || needsConfirm) return;
-    if (tourSeen(user?.id)) return;
+    if (!tourPending()) return;
     const t = setTimeout(() => setShowTour(true), 800);
     return () => clearTimeout(t);
-  }, [ok, needsWelcome, needsConfirm, user?.id]);
+  }, [ok, needsWelcome, needsConfirm]);
 
   // Lets Settings replay the tour ("Replay tour")
   useEffect(() => {

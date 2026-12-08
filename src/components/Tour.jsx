@@ -2,24 +2,31 @@ import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import { getUser } from "../utils/storage.js";
 import "./Tour.css";
 
-/* Remembered per account (on this device), so a new account always gets the tour */
-const keyFor = (id) => `campusly_tour_${id}`;
+/* The tour is only for brand-new sign-ups. Sign-up marks the browser as "new",
+   the tour clears the mark when it ends, and logging in clears it too. */
+const NEW_KEY = "campusly_tour_new";
 
-export function tourSeen(id) {
-  if (!id) return true;
+export function markNewSignup() {
   try {
-    return localStorage.getItem(keyFor(id)) === "1";
+    localStorage.setItem(NEW_KEY, "1");
   } catch {
-    return true; // if storage is blocked, don't nag
+    /* ignore */
   }
 }
 
-export function markTourSeen(id) {
-  if (!id) return;
+export function clearNewSignup() {
   try {
-    localStorage.setItem(keyFor(id), "1");
+    localStorage.removeItem(NEW_KEY);
   } catch {
     /* ignore */
+  }
+}
+
+export function tourPending() {
+  try {
+    return localStorage.getItem(NEW_KEY) === "1";
+  } catch {
+    return false; // if storage is blocked, don't nag
   }
 }
 
@@ -109,7 +116,7 @@ export default function Tour({ onClose }) {
   }, [measure]);
 
   const finish = useCallback(() => {
-    markTourSeen(getUser()?.id);
+    clearNewSignup();
     onClose();
   }, [onClose]);
 

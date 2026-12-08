@@ -253,6 +253,16 @@ export default function Settings() {
             </a>
           </div>
           <div className="in-row">
+            <span>App tour</span>
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event("campusly:tour"))}
+              style={{ color: "var(--pink)", background: "none", border: "none", font: "inherit", cursor: "pointer", padding: 0 }}
+            >
+              Replay tour
+            </button>
+          </div>
+          <div className="in-row">
             <span>Staying safe</span>
             <Link to="/safety" style={{ color: "var(--pink)" }}>Safety tips</Link>
           </div>

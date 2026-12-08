@@ -9,6 +9,7 @@ import { checkInvite, getRequireInvite, normCode } from "../lib/codes.js";
 import { load, save, setLoggedIn } from "../utils/storage.js";
 import DeptPicker, { DeptMulti } from "../components/DeptPicker.jsx";
 import UniPicker from "../components/UniPicker.jsx";
+import { markNewSignup } from "../components/Tour.jsx";
 import { allDepartments, departmentsFor } from "../utils/departments.js";
 import {
   levels,
@@ -140,6 +141,8 @@ export default function Onboarding() {
     }
     save("adult_pending", false);
     save("invite_code", "");
+        markNewSignup();
+    toast("Welcome to Campusly!");
     toast("Welcome to Campusly!");
     navigate("/feed", { replace: true });
   }
