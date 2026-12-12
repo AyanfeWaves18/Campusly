@@ -54,8 +54,136 @@ function videoLength(url) {
   });
 }
 
+/* ---------- Video: tap to pause or play, press and hold to watch at 2x ---------- */
+let activeVideo = null; // only one video plays at a time
+
+function VideoPlayer({ src }) {
+  const ref = useRef(null);
+  const holdTimer = useRef(null);
+  const held = useRef(false);
+  const [playing, setPlaying] = useState(false);
+  const [fast, setFast] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  function toggle() {
+    const v = ref.current;
+    if (!v) return;
+    if (v.paused) {
+      if (activeVideo && activeVideo !== v) activeVideo.pause();
+      activeVideo = v;
+      v.play().catch(() => {});
+    } else {
+      v.pause();
+    }
+  }
+
+  function endHold() {
+    clearTimeout(holdTimer.current);
+    if (held.current && ref.current) ref.current.playbackRate = 1;
+    held.current = false;
+    setFast(false);
+  }
+
+  function down() {
+    held.current = false;
+    clearTimeout(holdTimer.current);
+    holdTimer.current = setTimeout(() => {
+      const v = ref.current;
+      if (v && !v.paused) {
+        held.current = true;
+        v.playbackRate = 2;
+        setFast(true);
+      }
+    }, 350);
+  }
+
+  function up() {
+    clearTimeout(holdTimer.current);
+    if (held.current) {
+      endHold(); // it was a hold, so let go without pausing
+      return;
+    }
+    toggle();
+  }
+
+  function seek(e) {
+    const v = ref.current;
+    if (!v || !v.duration) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    v.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * v.duration;
+  }
+
+  useEffect(() => () => {
+    clearTimeout(holdTimer.current);
+    if (activeVideo === ref.current) activeVideo = null;
+  }, []);
+
+  return (
+    <div className="pv">
+      <video
+        ref={ref}
+        src={src}
+        playsInline
+        preload="metadata"
+        disablePictureInPicture
+        controlsList="nodownload"
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onTimeUpdate={(e) => setProgress(e.currentTarget.duration ? (e.currentTarget.currentTime / e.currentTarget.duration) * 100 : 0)}
+      />
+      <div
+        className="pv-tap"
+        role="button"
+        tabIndex={0}
+        aria-label={playing ? "Pause video" : "Play video"}
+        onPointerDown={down}
+        onPointerUp={up}
+        onPointerCancel={endHold}
+        onPointerLeave={endHold}
+        onContextMenu={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          if (e.key === " " || e.key === "Enter") {
+            e.preventDefault();
+            toggle();
+          }
+        }}
+      >
+        {!playing && (
+          <span className="pv-play">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z" />
+            </svg>
+          </span>
+        )}
+        {fast && <span className="pv-fast">2x</span>}
+      </div>
+      <div className="pv-seek" onPointerDown={seek} role="presentation">
+        <span style={{ width: `${progress}%` }}></span>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- A photo, full screen ---------- */
+function ImageViewer({ post, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="iv" onClick={onClose} role="dialog" aria-modal="true" aria-label="Photo">
+      <button className="iv-x" onClick={onClose} aria-label="Close photo">
+        <i className="ti ti-x"></i>
+      </button>
+      <img src={post.url} alt={post.caption || "Photo"} />
+    </div>
+  );
+}
+
 /* ---------- One post ---------- */
-function PostCard({ post, onLike, onMenu }) {
+function PostCard({ post, onLike, onMenu, onOpenImage }) {
   const navigate = useNavigate();
   const [a, b] = colorFor(post.user_id);
   return (
@@ -82,9 +210,11 @@ function PostCard({ post, onLike, onMenu }) {
 
       <div className="pt-media">
         {post.kind === "video" ? (
-          <video src={post.url} controls playsInline preload="metadata" />
+          <VideoPlayer src={post.url} />
         ) : (
-          <img src={post.url} alt={post.caption || "Photo"} loading="lazy" />
+          <button className="pt-imgbtn" onClick={() => onOpenImage(post)} aria-label="View photo full screen">
+            <img src={post.url} alt={post.caption || "Photo"} loading="lazy" />
+          </button>
         )}
       </div>
 
@@ -470,6 +600,7 @@ export default function Posts({ refreshKey = 0 }) {
   const [busyMore, setBusyMore] = useState(false);
   const [composing, setComposing] = useState(false);
   const [menu, setMenu] = useState(null);
+  const [viewer, setViewer] = useState(null);
   const reqId = useRef(0);
 
   const load = useCallback(async (showSkeleton) => {
@@ -546,7 +677,7 @@ export default function Posts({ refreshKey = 0 }) {
       ) : (
         <div className="pt-list">
           {posts.map((p) => (
-            <PostCard key={p.id} post={p} onLike={like} onMenu={setMenu} />
+            <PostCard key={p.id} post={p} onLike={like} onMenu={setMenu} onOpenImage={setViewer} />
           ))}
           {more && (
             <button className="pt-loadmore" onClick={loadMore} disabled={busyMore}>
@@ -560,6 +691,7 @@ export default function Posts({ refreshKey = 0 }) {
         <i className="ti ti-plus"></i>
       </button>
 
+      {viewer && <ImageViewer post={viewer} onClose={() => setViewer(null)} />}
       {menu && <PostMenu post={menu} onClose={() => setMenu(null)} onRemoved={(k) => removed(k, menu)} />}
       {composing && (
         <NewPost
