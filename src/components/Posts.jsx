@@ -12,6 +12,7 @@ import {
   isAllowedType,
   kindOf,
   reportPost,
+  searchPeople,
   toggleLike,
 } from "../lib/posts.js";
 import { slowNotice } from "../lib/slow.js";
@@ -607,6 +608,87 @@ function NewPost({ onClose, onPosted }) {
   );
 }
 
+/* ---------- Search for people ---------- */
+function PeopleSearch() {
+  const navigate = useNavigate();
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState(null); // null = not searching
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const reqId = useRef(0);
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) {
+      reqId.current++;
+      setResults(null);
+      setBusy(false);
+      setErr("");
+      return undefined;
+    }
+    setBusy(true);
+    const t = setTimeout(async () => {
+      const id = ++reqId.current;
+      const res = await searchPeople(term);
+      if (id !== reqId.current) return;
+      setBusy(false);
+      if (res.error) {
+        setErr(res.error);
+        setResults([]);
+      } else {
+        setErr("");
+        setResults(res.people);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  return (
+    <div className="ps-wrap">
+      <div className="ps-box">
+        <i className="ti ti-search"></i>
+        <input
+          type="search"
+          value={q}
+          maxLength={60}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search people by name"
+          aria-label="Search people by name"
+        />
+        {q && (
+          <button className="ps-x" onClick={() => setQ("")} aria-label="Clear search">
+            <i className="ti ti-x"></i>
+          </button>
+        )}
+      </div>
+      {results !== null || busy ? (
+        <div className="ps-list">
+          {busy && results === null && <p className="ps-note">Searching...</p>}
+          {err && <p className="ps-note">{err}</p>}
+          {!busy && !err && results && results.length === 0 && (
+            <p className="ps-note">No one found with that name.</p>
+          )}
+          {results &&
+            results.map((p) => {
+              const [a, b] = colorFor(p.id);
+              return (
+                <button className="ps-row" key={p.id} onClick={() => navigate(`/user/${p.id}`)}>
+                  <span className="pt-av" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
+                    {p.name?.[0] || "?"}
+                  </span>
+                  <span className="ps-who">
+                    <b>{p.name}</b>
+                    <span>{[p.department, p.uni].filter(Boolean).join(" · ")}</span>
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /* ---------- The Posts tab ---------- */
 export default function Posts({ refreshKey = 0 }) {
   const toast = useToast();
@@ -676,6 +758,7 @@ export default function Posts({ refreshKey = 0 }) {
 
   return (
     <>
+      <PeopleSearch />
       {loading ? (
         <div className="pt-list">
           {[1, 2].map((n) => (

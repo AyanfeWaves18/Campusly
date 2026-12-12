@@ -34,6 +34,13 @@ export async function fetchUserPosts(userId, before = null, limit = 24) {
   return { posts: (data || []).map((p) => ({ ...p, like_count: Number(p.like_count) || 0, url: postUrl(p.path) })) };
 }
 
+// Find people by name (only people you're allowed to see)
+export async function searchPeople(query) {
+  const { data, error } = await supabase.rpc("search_people", { p_query: query, p_limit: 20 });
+  if (error) return { error: "Search isn't working right now. Try again." };
+  return { people: data || [] };
+}
+
 // Uploads the file into your own folder, then adds the post
 export async function createPost({ file, seconds, caption }) {
   const me = getUser()?.id;
