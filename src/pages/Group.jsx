@@ -173,9 +173,26 @@ export default function Group() {
     typingRef.current?.send(!!e.target.value);
   }
 
+  // The message box grows with the text, up to a limit
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 120) + "px";
+  }, [text, status]);
+
+  // Computer: Enter sends and Shift+Enter makes a new line. Phone: Enter always makes a new line.
+  function onEnter(e) {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    if (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) {
+      e.preventDefault();
+      send();
+    }
+  }
+
   async function send(e) {
     e?.preventDefault();
-    const t = text.trim();
+    const t = text.trim().replace(/\n{3,}/g, "\n\n");
     if (!t) {
       toast("Type a message first", "err");
       return;
@@ -275,7 +292,7 @@ export default function Group() {
                   </span>
                 )}
                 {m.reply_to && <ReplyQuote quote={quoteOf(m.reply_to)} />}
-                {m.body}
+                <span className="ch-text">{m.body}</span>
                 <span className="ch-meta">{clock(m.created_at)}</span>
               </div>
             </Fragment>
@@ -299,12 +316,14 @@ export default function Group() {
       <div className="ch-tools">
         {replyTo && <ReplyBar reply={replyTo} onCancel={() => setReplyTo(null)} />}
         <form className="ch-form" onSubmit={send}>
-          <input
+          <textarea
             ref={inputRef}
+            rows={1}
             placeholder="Message the group"
             value={text}
             maxLength={MAX_TEXT}
             onChange={onType}
+            onKeyDown={onEnter}
           />
           <button
             type="submit"

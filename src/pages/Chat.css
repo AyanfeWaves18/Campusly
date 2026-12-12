@@ -162,11 +162,12 @@
 
 .ch-form {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
   padding: 10px 12px;
 }
 .ch-ico {
+  margin-bottom: 6px;
   background: none;
   border: none;
   color: var(--muted);
@@ -174,7 +175,8 @@
   display: flex;
   padding: 6px;
 }
-.ch-form input {
+.ch-form input,
+.ch-form textarea {
   flex: 1;
   min-width: 0;
   background: var(--bg);
@@ -185,8 +187,22 @@
   font-size: 1rem;
   outline: none;
 }
+.ch-form textarea {
+  display: block;
+  box-sizing: border-box;
+  resize: none;
+  font-family: inherit;
+  line-height: 1.35;
+  max-height: 120px;
+  border-radius: 22px;
+}
+/* New lines in a sent message show as typed */
+.ch-text {
+  white-space: pre-wrap;
+}
 .ch-send {
   flex-shrink: 0;
+  margin-bottom: 2px;
   background: var(--purple);
   border: none;
   color: #fff;

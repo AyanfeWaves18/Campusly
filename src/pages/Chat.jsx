@@ -398,9 +398,26 @@ export default function Chat() {
     }
   }, [status, canSend]);
 
+  // The message box grows with the text, up to a limit
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 120) + "px";
+  }, [text, status]);
+
+  // Computer: Enter sends and Shift+Enter makes a new line. Phone: Enter always makes a new line.
+  function onEnter(e) {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    if (window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) {
+      e.preventDefault();
+      send();
+    }
+  }
+
   async function send(e) {
     e?.preventDefault();
-    const t = text.trim();
+    const t = text.trim().replace(/\n{3,}/g, "\n\n");
     if (!t) {
       toast("Type a message first", "err");
       return;
@@ -652,7 +669,7 @@ export default function Chat() {
                     onAnswer={answerInvite}
                   />
                 ) : (
-                  m.body
+                  <span className="ch-text">{m.body}</span>
                 )}
                 <span className="ch-meta">
                   {clock(m.created_at)}
@@ -668,7 +685,7 @@ export default function Chat() {
           <div key={w.tmpId} style={{ display: "contents" }}>
             <div className="ch-msg me pending">
               {w.replyId && <ReplyQuote quote={quoteOf(w.replyId)} />}
-              {w.text}
+              <span className="ch-text">{w.text}</span>
               <span className="ch-meta">{clock(w.ts)}</span>
             </div>
             <div className="ch-wait">Waiting to send, connect to internet</div>
@@ -736,13 +753,15 @@ export default function Chat() {
             >
               <SmileIcon size={20} />
             </button>
-            <input
+            <textarea
               ref={inputRef}
+              rows={1}
               placeholder={canSend ? "Type a message" : "Messages locked"}
               value={text}
               maxLength={MAX_TEXT}
               disabled={!canSend}
               onChange={onType}
+              onKeyDown={onEnter}
             />
             {text.trim() || !canSend ? (
               <button
