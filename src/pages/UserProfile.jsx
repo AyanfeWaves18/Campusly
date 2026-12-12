@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import AppLayout from "../components/AppLayout.jsx";
 import { ComplimentModal, ReportModal } from "../components/Modals.jsx";
+import UserPosts from "../components/UserPosts.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { load } from "../utils/storage.js";
 import { fetchPerson } from "../lib/people.js";
@@ -159,6 +160,11 @@ export default function UserProfile() {
             </div>
           </div>
         )}
+
+        <div className="up-block">
+          <small>Posts</small>
+          <UserPosts userId={p.id} />
+        </div>
 
         <div className="up-actions">
           <button className={`up-like ${liked ? "on" : ""}`} onClick={toggleLike}>

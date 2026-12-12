@@ -5,6 +5,7 @@ import Avatar from "../components/Avatar.jsx";
 import CalendarSheet from "../components/CalendarSheet.jsx";
 import DeptPicker, { DeptMulti } from "../components/DeptPicker.jsx";
 import Lightbox from "../components/Lightbox.jsx";
+import UserPosts from "../components/UserPosts.jsx";
 import { XIcon } from "../components/Icons.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { getUser } from "../utils/storage.js";
@@ -342,6 +343,11 @@ export default function Profile() {
             Up to {MAX_PHOTOS} photos. JPG, PNG, WEBP or GIF, max 20 MB each. Tap a photo to view it. The
             first photo is your main one.
           </p>
+        </div>
+
+        <div className="in-card">
+          <h2>My posts</h2>
+          <UserPosts userId={user.id} />
         </div>
 
         <div className="in-card">
