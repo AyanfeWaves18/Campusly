@@ -183,7 +183,7 @@ function VideoPlayer({ src }) {
 }
 
 /* ---------- A photo, full screen ---------- */
-function ImageViewer({ post, onClose }) {
+export function ImageViewer({ post, onClose }) {
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -200,7 +200,7 @@ function ImageViewer({ post, onClose }) {
 }
 
 /* ---------- One post ---------- */
-function PostCard({ post, onLike, onMenu, onOpenImage }) {
+export function PostCard({ post, onLike, onMenu, onOpenImage }) {
   const navigate = useNavigate();
   const [a, b] = colorFor(post.user_id);
   return (
@@ -255,7 +255,7 @@ function PostCard({ post, onLike, onMenu, onOpenImage }) {
 }
 
 /* ---------- The ... menu: report, block or delete ---------- */
-function PostMenu({ post, onClose, onRemoved }) {
+export function PostMenu({ post, onClose, onRemoved }) {
   const toast = useToast();
   const [step, setStep] = useState("menu");
   const [reason, setReason] = useState("");

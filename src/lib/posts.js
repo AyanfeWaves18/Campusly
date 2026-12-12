@@ -27,6 +27,13 @@ export async function fetchPosts(before = null, limit = 20) {
   return { posts: (data || []).map((p) => ({ ...p, like_count: Number(p.like_count) || 0, url: postUrl(p.path) })) };
 }
 
+// One person's posts, for their profile
+export async function fetchUserPosts(userId, before = null, limit = 24) {
+  const { data, error } = await supabase.rpc("user_posts", { p_user: userId, p_before: before, p_limit: limit });
+  if (error) return { error: "Couldn't load posts. Check your connection and try again." };
+  return { posts: (data || []).map((p) => ({ ...p, like_count: Number(p.like_count) || 0, url: postUrl(p.path) })) };
+}
+
 // Uploads the file into your own folder, then adds the post
 export async function createPost({ file, seconds, caption }) {
   const me = getUser()?.id;
