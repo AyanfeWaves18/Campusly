@@ -1,0 +1,81 @@
+import { supabase } from "./supabase.js";
+import { getUser } from "../utils/storage.js";
+
+export const MAX_SECONDS = 60; // one minute
+export const MAX_BYTES = 50 * 1024 * 1024; // 50 MB, the most Supabase's free plan accepts
+
+const TYPES = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+};
+
+export const mimeOf = (file) => (file?.type || "").split(";")[0].toLowerCase();
+export const kindOf = (file) => (mimeOf(file).startsWith("video/") ? "video" : "image");
+export const isAllowedType = (file) => !!TYPES[mimeOf(file)];
+
+export const postUrl = (path) => supabase.storage.from("posts").getPublicUrl(path).data.publicUrl;
+
+// Newest first. Pass the created_at of the last post you have to get the next page.
+export async function fetchPosts(before = null, limit = 20) {
+  const { data, error } = await supabase.rpc("feed_posts", { p_before: before, p_limit: limit });
+  if (error) return { error: "Couldn't load posts. Check your connection and try again." };
+  return { posts: (data || []).map((p) => ({ ...p, like_count: Number(p.like_count) || 0, url: postUrl(p.path) })) };
+}
+
+// Uploads the file into your own folder, then adds the post
+export async function createPost({ file, seconds, caption }) {
+  const me = getUser()?.id;
+  if (!me) return { error: "Log in first." };
+  if (!isAllowedType(file)) {
+    return { error: "That file type isn't supported. Use JPG, PNG, WebP, GIF, MP4, WebM or MOV." };
+  }
+  if (file.size > MAX_BYTES) {
+    return { error: `That file is over ${MAX_BYTES / 1024 / 1024} MB.` };
+  }
+  const mime = mimeOf(file);
+  const kind = kindOf(file);
+  const path = `${me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${TYPES[mime]}`;
+
+  const up = await supabase.storage
+    .from("posts")
+    .upload(path, file, { contentType: mime, cacheControl: "31536000", upsert: false });
+  if (up.error) return { error: "The upload didn't go through. Check your connection and try again." };
+
+  const { data, error } = await supabase.rpc("create_post", {
+    p_kind: kind,
+    p_path: path,
+    p_seconds: kind === "video" ? Math.max(1, Math.min(MAX_SECONDS, Math.round(seconds || 1))) : null,
+    p_caption: caption || "",
+  });
+  if (error) {
+    await supabase.storage.from("posts").remove([path]); // don't leave a file with no post
+    return { error: error.message && error.message.length < 120 ? error.message : "Couldn't post that. Try again." };
+  }
+  return { id: data, path };
+}
+
+export async function toggleLike(id) {
+  const { data, error } = await supabase.rpc("toggle_post_like", { p_post: id });
+  if (error) return { error: error.message || "Couldn't update your like." };
+  const row = Array.isArray(data) ? data[0] : data;
+  return { liked: !!row?.liked, count: Number(row?.like_count) || 0 };
+}
+
+export async function reportPost(id, reason) {
+  const { error } = await supabase.rpc("report_post", { p_post: id, p_reason: reason });
+  if (error) return { error: error.message || "Couldn't send your report." };
+  return {};
+}
+
+// Deletes your own post and its file
+export async function deletePost(id) {
+  const { data, error } = await supabase.rpc("delete_post", { p_post: id });
+  if (error) return { error: "Couldn't delete that post." };
+  if (data) await supabase.storage.from("posts").remove([data]);
+  return {};
+}

@@ -10,6 +10,7 @@ import { getUser, load, save } from "../utils/storage.js";
 import { completeness } from "../utils/data.js";
 import { levels, genders } from "../utils/options.js";
 import FilterPicker from "../components/FilterPicker.jsx";
+import Posts from "../components/Posts.jsx";
 import { allDepartments, departmentsFor } from "../utils/departments.js";
 import { UNIVERSITIES } from "../utils/universities.js";
 import { fetchPeople, fetchMyOpen, setOtherCampuses } from "../lib/people.js";
@@ -50,6 +51,11 @@ export default function Feed() {
   const [report, setReport] = useState(null);
   const [compliment, setCompliment] = useState(null);
   const [tour, setTour] = useState(false);
+  const [tab, setTab] = useState(() => load("feed_tab", "campuses")); // "campuses" or "posts"
+  function pickTab(t) {
+    setTab(t);
+    save("feed_tab", t);
+  }
 
   // The newest scope, so refreshing and reloading always use the one on screen
   const scopeRef = useRef(scope);
@@ -240,6 +246,19 @@ export default function Feed() {
 
         <NotifyBanner />
 
+        <div className="pt-tabs">
+          <button className={tab === "campuses" ? "on" : ""} onClick={() => pickTab("campuses")}>
+            Campuses
+          </button>
+          <button className={tab === "posts" ? "on" : ""} onClick={() => pickTab("posts")}>
+            Posts
+          </button>
+        </div>
+
+        {tab === "posts" ? (
+          <Posts refreshKey={seed} />
+        ) : (
+        <>
         <div className="fd-mode">
           <button className={scope === "campus" ? "on" : ""} onClick={() => pickScope("campus")}>
             My campus
@@ -444,6 +463,8 @@ export default function Feed() {
               </div>
             )}
           </>
+        )}
+        </>
         )}
       </div>
 

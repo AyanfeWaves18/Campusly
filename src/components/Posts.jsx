@@ -1,0 +1,575 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useToast } from "./Toast.jsx";
+import { reportReasons } from "../utils/options.js";
+import { blockPerson } from "../lib/blocks.js";
+import {
+  MAX_BYTES,
+  MAX_SECONDS,
+  createPost,
+  deletePost,
+  fetchPosts,
+  isAllowedType,
+  kindOf,
+  reportPost,
+  toggleLike,
+} from "../lib/posts.js";
+import "./Modals.css";
+import "./Posts.css";
+
+const PAGE = 20;
+const COLORS = [
+  ["#7c4dff", "#ff3d81"],
+  ["#1fb5a5", "#7c4dff"],
+  ["#ff7a45", "#ff3d81"],
+  ["#3b82f6", "#1fb5a5"],
+  ["#f59e0b", "#ef4444"],
+];
+const colorFor = (id) => COLORS[[...String(id)].reduce((n, c) => n + c.charCodeAt(0), 0) % COLORS.length];
+
+function ago(ts) {
+  const s = Math.max(0, Math.floor((Date.now() - new Date(ts).getTime()) / 1000));
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h`;
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
+  return new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+const clock = (n) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, "0")}`;
+
+function videoLength(url) {
+  return new Promise((resolve) => {
+    const v = document.createElement("video");
+    const done = (n) => {
+      v.removeAttribute("src");
+      v.load();
+      resolve(n);
+    };
+    v.preload = "metadata";
+    v.onloadedmetadata = () => done(Number.isFinite(v.duration) ? v.duration : null);
+    v.onerror = () => done(null);
+    setTimeout(() => done(null), 8000);
+    v.src = url;
+  });
+}
+
+/* ---------- One post ---------- */
+function PostCard({ post, onLike, onMenu }) {
+  const navigate = useNavigate();
+  const [a, b] = colorFor(post.user_id);
+  return (
+    <article className="pt-card">
+      <div className="pt-head">
+        <div className="pt-av" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
+          {post.author_name?.[0] || "?"}
+        </div>
+        <button className="pt-who" onClick={() => navigate(post.is_mine ? "/profile" : `/user/${post.user_id}`)}>
+          <b>{post.author_name || "Campusly user"}</b>
+          <span>
+            {post.author_uni ? `${post.author_uni} · ` : ""}
+            {ago(post.created_at)}
+          </span>
+        </button>
+        <button className="pt-more" onClick={() => onMenu(post)} aria-label="More options">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
+          </svg>
+        </button>
+      </div>
+
+      <div className="pt-media">
+        {post.kind === "video" ? (
+          <video src={post.url} controls playsInline preload="metadata" />
+        ) : (
+          <img src={post.url} alt={post.caption || "Photo"} loading="lazy" />
+        )}
+      </div>
+
+      {post.caption && <p className="pt-cap">{post.caption}</p>}
+
+      <div className="pt-actions">
+        <button
+          className={`pt-like ${post.liked_by_me ? "on" : ""}`}
+          onClick={() => onLike(post)}
+          aria-label={post.liked_by_me ? "Unlike" : "Like"}
+          aria-pressed={post.liked_by_me}
+        >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill={post.liked_by_me ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
+          </svg>
+          {post.like_count}
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/* ---------- The ... menu: report, block or delete ---------- */
+function PostMenu({ post, onClose, onRemoved }) {
+  const toast = useToast();
+  const [step, setStep] = useState("menu");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function doReport() {
+    if (!reason) {
+      toast("Pick a reason first", "err");
+      return;
+    }
+    setBusy(true);
+    const res = await reportPost(post.id, reason);
+    setBusy(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    toast("Report sent. Thanks for keeping Campusly safe.");
+    onClose();
+  }
+
+  async function doBlock() {
+    setBusy(true);
+    const res = await blockPerson(post.user_id);
+    setBusy(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    toast(`${post.author_name} blocked`);
+    onRemoved("block");
+    onClose();
+  }
+
+  async function doDelete() {
+    setBusy(true);
+    const res = await deletePost(post.id);
+    setBusy(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    toast("Post deleted");
+    onRemoved("delete");
+    onClose();
+  }
+
+  return (
+    <div className="md-overlay" onClick={onClose}>
+      <div className="md-sheet" onClick={(e) => e.stopPropagation()}>
+        <h2>{post.is_mine ? "Your post" : `${post.author_name}'s post`}</h2>
+
+        {step === "menu" && (
+          <div className="md-list">
+            {post.is_mine ? (
+              <button onClick={() => setStep("delete")}><i className="ti ti-trash"></i> Delete post</button>
+            ) : (
+              <>
+                <button onClick={() => setStep("report")}><i className="ti ti-flag"></i> Report post</button>
+                <button onClick={() => setStep("block")}><i className="ti ti-ban"></i> Block {post.author_name}</button>
+              </>
+            )}
+            <button className="ghost" onClick={onClose}>Cancel</button>
+          </div>
+        )}
+
+        {step === "report" && (
+          <>
+            <p className="md-text">Why are you reporting this post?</p>
+            <div className="md-reasons">
+              {reportReasons.map((r) => (
+                <label key={r} className={reason === r ? "on" : ""}>
+                  <input type="radio" name="post-reason" checked={reason === r} onChange={() => setReason(r)} />
+                  {r}
+                </label>
+              ))}
+            </div>
+            <div className="md-row">
+              <button className="md-btn ghost" onClick={() => setStep("menu")} disabled={busy}>Back</button>
+              <button className="md-btn" onClick={doReport} disabled={busy}>{busy ? "Sending..." : "Send report"}</button>
+            </div>
+          </>
+        )}
+
+        {step === "block" && (
+          <>
+            <p className="md-text">
+              {post.author_name} won't see your profile and you won't see theirs or their posts. You can unblock them
+              later in account settings.
+            </p>
+            <div className="md-row">
+              <button className="md-btn ghost" onClick={() => setStep("menu")} disabled={busy}>Back</button>
+              <button className="md-btn danger" onClick={doBlock} disabled={busy}>{busy ? "Blocking..." : "Block"}</button>
+            </div>
+          </>
+        )}
+
+        {step === "delete" && (
+          <>
+            <p className="md-text">Delete this post? This can't be undone.</p>
+            <div className="md-row">
+              <button className="md-btn ghost" onClick={() => setStep("menu")} disabled={busy}>Back</button>
+              <button className="md-btn danger" onClick={doDelete} disabled={busy}>{busy ? "Deleting..." : "Delete"}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Record a video inside the app ---------- */
+function Recorder({ onDone, onClose }) {
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const recRef = useRef(null);
+  const chunks = useRef([]);
+  const timer = useRef(null);
+  const startedAt = useRef(0);
+  const [facing, setFacing] = useState("user");
+  const [recording, setRecording] = useState(false);
+  const [secs, setSecs] = useState(0);
+  const [err, setErr] = useState("");
+
+  const stopStream = () => streamRef.current?.getTracks().forEach((t) => t.stop());
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      stopStream();
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+        setErr("Recording isn't supported on this browser. Upload a video instead.");
+        return;
+      }
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: true,
+        });
+        if (cancelled) {
+          s.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = s;
+        if (videoRef.current) videoRef.current.srcObject = s;
+      } catch {
+        setErr("Camera or microphone isn't available. Allow access in your browser settings, or upload a video instead.");
+      }
+    })();
+    return () => {
+      cancelled = true;
+      stopStream();
+      clearInterval(timer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facing]);
+
+  function start() {
+    if (!streamRef.current) return;
+    chunks.current = [];
+    const types = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+    const mimeType = types.find((t) => window.MediaRecorder.isTypeSupported?.(t)) || "";
+    let rec;
+    try {
+      rec = new MediaRecorder(streamRef.current, {
+        ...(mimeType ? { mimeType } : {}),
+        videoBitsPerSecond: 2000000, // keeps a full minute around 15 MB
+        audioBitsPerSecond: 96000,
+      });
+    } catch {
+      setErr("Recording didn't start. Upload a video instead.");
+      return;
+    }
+    rec.ondataavailable = (e) => e.data && e.data.size && chunks.current.push(e.data);
+    rec.onstop = () => {
+      clearInterval(timer.current);
+      const type = (rec.mimeType || mimeType || "video/webm").split(";")[0];
+      const blob = new Blob(chunks.current, { type });
+      const took = Math.max(1, Math.round((Date.now() - startedAt.current) / 1000));
+      const file = new File([blob], `recording.${type.includes("mp4") ? "mp4" : "webm"}`, { type });
+      onDone(file, Math.min(took, MAX_SECONDS));
+    };
+    recRef.current = rec;
+    startedAt.current = Date.now();
+    rec.start(1000);
+    setRecording(true);
+    setSecs(0);
+    timer.current = setInterval(() => {
+      const t = (Date.now() - startedAt.current) / 1000;
+      setSecs(t);
+      if (t >= MAX_SECONDS) stop();
+    }, 250);
+  }
+
+  function stop() {
+    if (recRef.current && recRef.current.state !== "inactive") recRef.current.stop();
+    setRecording(false);
+  }
+
+  return (
+    <div className="pr">
+      <video ref={videoRef} autoPlay muted playsInline className={facing === "user" ? "mirror" : ""} />
+      <div className="pr-top">
+        <button onClick={onClose} aria-label="Close camera" disabled={recording}>
+          <i className="ti ti-x"></i>
+        </button>
+        <span className={`pr-time ${recording ? "rec" : ""}`}>{clock(secs)} / {clock(MAX_SECONDS)}</span>
+        <button
+          onClick={() => setFacing(facing === "user" ? "environment" : "user")}
+          aria-label="Switch camera"
+          disabled={recording}
+        >
+          <i className="ti ti-camera-rotate"></i>
+        </button>
+      </div>
+      {err && <div className="pr-err">{err}</div>}
+      <div className="pr-bottom">
+        {recording ? (
+          <button className="pr-btn stop" onClick={stop} aria-label="Stop recording"><span></span></button>
+        ) : (
+          <button className="pr-btn" onClick={start} aria-label="Start recording" disabled={!!err}><span></span></button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- New post ---------- */
+function NewPost({ onClose, onPosted }) {
+  const toast = useToast();
+  const fileRef = useRef(null);
+  const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState("");
+  const [seconds, setSeconds] = useState(0);
+  const [caption, setCaption] = useState("");
+  const [recording, setRecording] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+
+  async function take(f, knownSeconds) {
+    if (!f) return;
+    if (!isAllowedType(f)) {
+      toast("That file type isn't supported. Use JPG, PNG, WebP, GIF, MP4, WebM or MOV.", "err");
+      return;
+    }
+    if (f.size > MAX_BYTES) {
+      toast(`That file is ${Math.round(f.size / 1024 / 1024)} MB. The limit is ${MAX_BYTES / 1024 / 1024} MB.`, "err");
+      return;
+    }
+    const url = URL.createObjectURL(f);
+    let secs = knownSeconds || 0;
+    if (kindOf(f) === "video" && !secs) {
+      const len = await videoLength(url);
+      if (len && len > MAX_SECONDS + 0.5) {
+        URL.revokeObjectURL(url);
+        toast(`Videos can be up to 1 minute. This one is ${clock(len)}.`, "err");
+        return;
+      }
+      secs = len ? Math.max(1, Math.round(len)) : 0;
+    }
+    setFile(f);
+    setPreview(url);
+    setSeconds(secs);
+  }
+
+  function onPick(e) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    take(f);
+  }
+
+  async function submit() {
+    if (!file || busy) return;
+    setBusy(true);
+    const res = await createPost({ file, seconds: seconds || 1, caption });
+    setBusy(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    toast("Posted");
+    onPosted();
+  }
+
+  const isVideo = file && kindOf(file) === "video";
+
+  return (
+    <div className="pc">
+      <div className="pc-top">
+        <button className="pc-cancel" onClick={onClose} disabled={busy}>Cancel</button>
+        <b>New post</b>
+        <button className="pc-post" onClick={submit} disabled={!file || busy}>{busy ? "Posting..." : "Post"}</button>
+      </div>
+
+      <div className="pc-body">
+        {file ? (
+          <div className="pc-preview">
+            {isVideo ? <video src={preview} controls playsInline /> : <img src={preview} alt="Your photo" />}
+            <button className="pc-x" onClick={() => { setFile(null); setPreview(""); setSeconds(0); }} aria-label="Remove" disabled={busy}>
+              <i className="ti ti-x"></i>
+            </button>
+            {isVideo && seconds > 0 && <span className="pc-len">{clock(seconds)} of {clock(MAX_SECONDS)}</span>}
+          </div>
+        ) : (
+          <div className="pc-empty">Add a photo or a video</div>
+        )}
+
+        <div className="pc-picks">
+          <button onClick={() => fileRef.current?.click()} disabled={busy}>
+            <i className="ti ti-upload"></i> Upload from device
+          </button>
+          <button className="rec" onClick={() => setRecording(true)} disabled={busy}>
+            <i className="ti ti-camera"></i> Record now
+          </button>
+          <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={onPick} />
+        </div>
+
+        <label className="pc-label" htmlFor="pc-caption">Caption</label>
+        <div className="pc-cap">
+          <textarea
+            id="pc-caption"
+            rows="3"
+            maxLength={300}
+            placeholder="Say something about it"
+            value={caption}
+            onChange={(e) => setCaption(e.target.value)}
+            disabled={busy}
+          />
+          <span>{caption.length} / 300</span>
+        </div>
+
+        <p className="pc-hint">
+          <i className="ti ti-world"></i>
+          Everyone on Campusly can see this, on every campus. Videos can be up to 1 minute.
+        </p>
+      </div>
+
+      {recording && (
+        <Recorder
+          onClose={() => setRecording(false)}
+          onDone={(f, secs) => {
+            setRecording(false);
+            take(f, secs);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ---------- The Posts tab ---------- */
+export default function Posts({ refreshKey = 0 }) {
+  const toast = useToast();
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [more, setMore] = useState(false);
+  const [busyMore, setBusyMore] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [menu, setMenu] = useState(null);
+  const reqId = useRef(0);
+
+  const load = useCallback(async (showSkeleton) => {
+    const id = ++reqId.current;
+    if (showSkeleton) setLoading(true);
+    const res = await fetchPosts(null, PAGE);
+    if (id !== reqId.current) return;
+    if (res.error) {
+      setLoadError(res.error);
+    } else {
+      setLoadError("");
+      setPosts(res.posts);
+      setMore(res.posts.length === PAGE);
+    }
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load(refreshKey === 0);
+  }, [load, refreshKey]);
+
+  async function loadMore() {
+    if (busyMore || !posts.length) return;
+    setBusyMore(true);
+    const res = await fetchPosts(posts[posts.length - 1].created_at, PAGE);
+    setBusyMore(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    setPosts((list) => [...list, ...res.posts.filter((p) => !list.some((x) => x.id === p.id))]);
+    setMore(res.posts.length === PAGE);
+  }
+
+  async function like(post) {
+    // Show it straight away, then settle on the real count
+    const flip = (liked, count) =>
+      setPosts((list) => list.map((p) => (p.id === post.id ? { ...p, liked_by_me: liked, like_count: count } : p)));
+    flip(!post.liked_by_me, Math.max(0, post.like_count + (post.liked_by_me ? -1 : 1)));
+    const res = await toggleLike(post.id);
+    if (res.error) {
+      flip(post.liked_by_me, post.like_count);
+      toast(res.error, "err");
+      return;
+    }
+    flip(res.liked, res.count);
+  }
+
+  function removed(kind, post) {
+    setPosts((list) => list.filter((p) => (kind === "block" ? p.user_id !== post.user_id : p.id !== post.id)));
+  }
+
+  return (
+    <>
+      {loading ? (
+        <div className="pt-list">
+          {[1, 2].map((n) => (
+            <div className="pt-card skel" key={n}>
+              <div className="pt-head"><div className="pt-av"></div></div>
+              <div className="pt-media"></div>
+            </div>
+          ))}
+        </div>
+      ) : loadError ? (
+        <div className="pt-empty">
+          <p>{loadError}</p>
+          <button onClick={() => load(true)}>Try again</button>
+        </div>
+      ) : posts.length === 0 ? (
+        <div className="pt-empty">
+          <p>No posts yet. Be the first to share something.</p>
+          <button onClick={() => setComposing(true)}>Make a post</button>
+        </div>
+      ) : (
+        <div className="pt-list">
+          {posts.map((p) => (
+            <PostCard key={p.id} post={p} onLike={like} onMenu={setMenu} />
+          ))}
+          {more && (
+            <button className="pt-loadmore" onClick={loadMore} disabled={busyMore}>
+              {busyMore ? "Loading..." : "Load more"}
+            </button>
+          )}
+        </div>
+      )}
+
+      <button className="pt-fab" onClick={() => setComposing(true)} aria-label="New post">
+        <i className="ti ti-plus"></i>
+      </button>
+
+      {menu && <PostMenu post={menu} onClose={() => setMenu(null)} onRemoved={(k) => removed(k, menu)} />}
+      {composing && (
+        <NewPost
+          onClose={() => setComposing(false)}
+          onPosted={() => {
+            setComposing(false);
+            load(false);
+          }}
+        />
+      )}
+    </>
+  );
+}
