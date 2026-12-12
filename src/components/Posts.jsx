@@ -14,6 +14,7 @@ import {
   reportPost,
   toggleLike,
 } from "../lib/posts.js";
+import { slowNotice } from "../lib/slow.js";
 import "./Modals.css";
 import "./Posts.css";
 
@@ -58,6 +59,8 @@ function videoLength(url) {
 let activeVideo = null; // only one video plays at a time
 
 function VideoPlayer({ src }) {
+  const toast = useToast();
+  const stall = useRef(null);
   const ref = useRef(null);
   const holdTimer = useRef(null);
   const held = useRef(false);
@@ -115,8 +118,16 @@ function VideoPlayer({ src }) {
 
   useEffect(() => () => {
     clearTimeout(holdTimer.current);
+    clearTimeout(stall.current);
     if (activeVideo === ref.current) activeVideo = null;
   }, []);
+
+  // A video that keeps buffering for a few seconds means the connection is slow
+  const waiting = () => {
+    clearTimeout(stall.current);
+    stall.current = setTimeout(() => slowNotice(toast), 2500);
+  };
+  const flowing = () => clearTimeout(stall.current);
 
   return (
     <div className="pv">
@@ -127,8 +138,14 @@ function VideoPlayer({ src }) {
         preload="metadata"
         disablePictureInPicture
         controlsList="nodownload"
+        onWaiting={waiting}
+        onPlaying={flowing}
+        onCanPlay={flowing}
         onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
+        onPause={() => {
+          flowing();
+          setPlaying(false);
+        }}
         onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setProgress(e.currentTarget.duration ? (e.currentTarget.currentTime / e.currentTarget.duration) * 100 : 0)}
       />
@@ -602,12 +619,16 @@ export default function Posts({ refreshKey = 0 }) {
   const [menu, setMenu] = useState(null);
   const [viewer, setViewer] = useState(null);
   const reqId = useRef(0);
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
 
   const load = useCallback(async (showSkeleton) => {
     const id = ++reqId.current;
     if (showSkeleton) setLoading(true);
+    const started = Date.now();
     const res = await fetchPosts(null, PAGE);
     if (id !== reqId.current) return;
+    if (Date.now() - started > 5000) slowNotice(toastRef.current);
     if (res.error) {
       setLoadError(res.error);
     } else {
