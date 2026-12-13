@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import Footer from "./Footer.jsx";
 import Logo from "./Logo.jsx";
+import SharedPost from "./SharedPost.jsx";
 import Tour, { tourPending } from "./Tour.jsx";
 import { useToast } from "./Toast.jsx";
 import { UnreadProvider, useUnread } from "./Unread.jsx";
@@ -36,6 +37,12 @@ function TabBadge({ kind }) {
 
 export default function AppLayout({ children }) {
   const navigate = useNavigate();
+  const location = useLocation();
+  // A link like /feed?post=... (from a notification) opens that post on top of the page
+  const linkedPost = (() => {
+    const v = new URLSearchParams(location.search).get("post");
+    return v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null;
+  })();
   const toast = useToast();
   const [theme, setTheme] = useState(currentTheme());
   const [, setTick] = useState(0);
@@ -160,6 +167,9 @@ export default function AppLayout({ children }) {
         </nav>
 
         {showTour && <Tour onClose={() => setShowTour(false)} />}
+        {linkedPost && isLoggedIn() && (
+          <SharedPost key={linkedPost} id={linkedPost} bare onClose={() => navigate(location.pathname, { replace: true })} />
+        )}
       </div>
     </UnreadProvider>
   );

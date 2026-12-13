@@ -104,8 +104,13 @@ export async function fetchComments(postId, before = null, limit = 20) {
   return { comments: data || [] };
 }
 
-export async function addComment(postId, body, parentId = null) {
-  const { data, error } = await supabase.rpc("add_comment", { p_post: postId, p_body: body, p_parent: parentId });
+export async function addComment(postId, body, parentId = null, mentionIds = []) {
+  const { data, error } = await supabase.rpc("add_comment", {
+    p_post: postId,
+    p_body: body,
+    p_parent: parentId,
+    p_mentions: mentionIds,
+  });
   if (error) return { error: error.message && error.message.length < 120 ? error.message : "Couldn't post your comment." };
   const row = Array.isArray(data) ? data[0] : data;
   return { comment: row };

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import Avatar from "./Avatar.jsx";
 import { useToast } from "./Toast.jsx";
+import { getUser } from "../utils/storage.js";
 import { reportReasons } from "../utils/options.js";
 import {
   addComment,
@@ -8,6 +10,7 @@ import {
   fetchComments,
   fetchReplies,
   reportComment,
+  searchPeople,
   toggleCommentLike,
 } from "../lib/posts.js";
 import "./Modals.css";
@@ -33,6 +36,32 @@ function ago(ts) {
   return new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
+const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/* The text of a comment, with tagged people as links to their profiles */
+function CommentText({ c, onProfile }) {
+  const tags = Array.isArray(c.mentions) ? c.mentions : [];
+  if (!tags.length) return c.body;
+  const re = new RegExp(`(@(?:${tags.map((t) => escapeRe(t.name)).join("|")}))`, "g");
+  return c.body.split(re).map((part, i) => {
+    const hit = part.startsWith("@") ? tags.find((t) => `@${t.name}` === part) : null;
+    return hit ? (
+      <button
+        key={i}
+        className="cm-tag"
+        onClick={(e) => {
+          e.stopPropagation();
+          onProfile({ user_id: hit.id, is_mine: hit.id === getUser()?.id });
+        }}
+      >
+        {part}
+      </button>
+    ) : (
+      part
+    );
+  });
+}
+
 /* One comment or reply */
 function Row({ c, reply, onLike, onReply, onMenu, onProfile }) {
   const [a, b] = colorFor(c.user_id);
@@ -52,7 +81,7 @@ function Row({ c, reply, onLike, onReply, onMenu, onProfile }) {
           {c.is_creator && <em className="cm-creator">Creator</em>}
           <span>{ago(c.created_at)}</span>
         </div>
-        <p className="cm-text" onClick={() => onReply(c)}>{c.body}</p>
+        <p className="cm-text" onClick={() => onReply(c)}><CommentText c={c} onProfile={onProfile} /></p>
         <div className="cm-acts">
           <button onClick={() => onReply(c)}>Reply</button>
         </div>
@@ -183,7 +212,10 @@ export default function Comments({ post, onClose, onCount }) {
   const [replyTo, setReplyTo] = useState(null); // { parentId, name }
   const [sending, setSending] = useState(false);
   const [menu, setMenu] = useState(null);
+  const [tags, setTags] = useState([]); // people tagged so far: { id, name }
+  const [pick, setPick] = useState(null); // { token, results, busy } while typing @name
   const boxRef = useRef(null);
+  const pickReq = useRef(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -272,12 +304,76 @@ export default function Comments({ post, onClose, onCount }) {
     apply(res.liked, res.count);
   }
 
+  // Typing @name opens a list of people to tag
+  function onType(e) {
+    const v = e.target.value;
+    setText(v);
+    const caret = e.target.selectionStart ?? v.length;
+    const m = /(^|\s)@([^\s@]{0,30})$/.exec(v.slice(0, caret));
+    if (!m) {
+      pickReq.current++;
+      setPick(null);
+      return;
+    }
+    const token = m[2];
+    if (token.length < 2) {
+      pickReq.current++;
+      setPick({ token, results: [], busy: false });
+      return;
+    }
+    const id = ++pickReq.current;
+    setPick({ token, results: [], busy: true });
+    setTimeout(async () => {
+      if (id !== pickReq.current) return;
+      const res = await searchPeople(token);
+      if (id !== pickReq.current) return;
+      setPick({ token, results: res.people || [], busy: false });
+    }, 250);
+  }
+
+  function choose(p) {
+    const el = boxRef.current;
+    const caret = el?.selectionStart ?? text.length;
+    const before = text.slice(0, caret).replace(/@[^\s@]{0,30}$/, `@${p.name} `);
+    const after = text.slice(caret);
+    setText(before + after);
+    setTags((t) => (t.some((x) => x.id === p.id) ? t : [...t, { id: p.id, name: p.name }]));
+    pickReq.current++;
+    setPick(null);
+    setTimeout(() => {
+      if (el) {
+        el.focus();
+        el.setSelectionRange(before.length, before.length);
+      }
+    }, 0);
+  }
+
+  // The @ button: puts an @ at the cursor and starts the list
+  function insertAt() {
+    const el = boxRef.current;
+    const caret = el?.selectionStart ?? text.length;
+    const lead = caret > 0 && !/\s/.test(text[caret - 1]) ? " " : "";
+    const next = `${text.slice(0, caret)}${lead}@${text.slice(caret)}`;
+    setText(next);
+    setPick({ token: "", results: [], busy: false });
+    setTimeout(() => {
+      if (el) {
+        el.focus();
+        const pos = caret + lead.length + 1;
+        el.setSelectionRange(pos, pos);
+      }
+    }, 0);
+  }
+
   // Tapping a comment (or Reply) points the box at it
   function startReply(c) {
     const parentId = c.parent_id || c.id;
     setReplyTo({ parentId, name: c.author_name || "Campusly user" });
-    // Replying to a reply: start with their name so it's clear who you mean
-    setText(c.parent_id && !c.is_mine ? `@${c.author_name} ` : "");
+    // Replying to a reply: start with their name so it's clear who you mean, and they get told
+    const tagThem = c.parent_id && !c.is_mine && c.author_name;
+    setText(tagThem ? `@${c.author_name} ` : "");
+    setTags(tagThem ? [{ id: c.user_id, name: c.author_name }] : []);
+    setPick(null);
     setTimeout(() => {
       const el = boxRef.current;
       if (el) {
@@ -291,7 +387,9 @@ export default function Comments({ post, onClose, onCount }) {
     const body = text.trim();
     if (!body || sending) return;
     setSending(true);
-    const res = await addComment(post.id, body, replyTo?.parentId || null);
+    // Only people whose @name is still in the text
+    const ids = tags.filter((t) => body.includes(`@${t.name}`)).map((t) => t.id);
+    const res = await addComment(post.id, body, replyTo?.parentId || null, ids);
     setSending(false);
     if (res.error || !res.comment) {
       toast(res.error || "Couldn't post your comment.", "err");
@@ -299,6 +397,8 @@ export default function Comments({ post, onClose, onCount }) {
     }
     const added = res.comment;
     setText("");
+    setTags([]);
+    setPick(null);
     setReplyTo(null);
     if (added.parent_id) {
       const pid = added.parent_id;
@@ -409,6 +509,7 @@ export default function Comments({ post, onClose, onCount }) {
               onClick={() => {
                 setReplyTo(null);
                 setText("");
+                setTags([]);
               }}
               aria-label="Cancel reply"
             >
@@ -416,13 +517,35 @@ export default function Comments({ post, onClose, onCount }) {
             </button>
           </div>
         )}
+        {pick && (
+          <div className="cm-pick" role="listbox" aria-label="People to tag">
+            {pick.token.length < 2 ? (
+              <p className="cm-pick-note">Type a name to tag someone</p>
+            ) : pick.busy ? (
+              <p className="cm-pick-note">Searching...</p>
+            ) : pick.results.length === 0 ? (
+              <p className="cm-pick-note">No one found</p>
+            ) : (
+              pick.results.map((p) => (
+                <button key={p.id} className="cm-pick-row" onMouseDown={(e) => e.preventDefault()} onClick={() => choose(p)}>
+                  <Avatar photo={null} name={p.name} size={34} />
+                  <span>
+                    <b>{p.name}</b>
+                    <small>{[p.department, p.uni].filter(Boolean).join(" · ")}</small>
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        )}
         <div className="cm-form">
+          <button className="cm-at" onClick={insertAt} aria-label="Tag someone" type="button">@</button>
           <textarea
             ref={boxRef}
             rows={1}
             value={text}
             maxLength={MAX}
-            onChange={(e) => setText(e.target.value)}
+            onChange={onType}
             onKeyDown={onKeyDown}
             placeholder={replyTo ? "Write a reply" : "Add a comment"}
             aria-label={replyTo ? "Write a reply" : "Add a comment"}

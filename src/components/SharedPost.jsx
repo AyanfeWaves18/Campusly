@@ -12,11 +12,11 @@ import "./Share.css";
 const stop = (e) => e.stopPropagation();
 
 /* A post someone sent you in a chat. Tap it to open it. */
-export default function SharedPost({ id }) {
+export default function SharedPost({ id, bare = false, onClose }) {
   const toast = useToast();
   const [post, setPost] = useState(undefined); // undefined = loading, null = gone
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(bare);
   const [menu, setMenu] = useState(null);
   const [viewer, setViewer] = useState(null);
   const [commenting, setCommenting] = useState(null);
@@ -47,12 +47,32 @@ export default function SharedPost({ id }) {
     flip(res.liked, res.count);
   }
 
+  // Opened from a notification link: show the post by itself, or say it is gone
+  useEffect(() => {
+    if (!bare) return;
+    if (post === null) {
+      toast("This post is no longer available.", "err");
+      onClose?.();
+    } else if (failed) {
+      toast("Couldn't load that post.", "err");
+      onClose?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bare, post, failed]);
+
+  const closeCard = () => {
+    setOpen(false);
+    if (bare) onClose?.();
+  };
+
+  if (bare && (failed || post === null || post === undefined)) return null;
   if (failed) return <span className="sp-gone">Couldn't load this post.</span>;
   if (post === undefined) return <span className="sp-card sp-load">Loading post...</span>;
   if (post === null) return <span className="sp-gone">This post is no longer available.</span>;
 
   return (
     <>
+      {!bare && (
       <button className="sp-card" onClick={() => setOpen(true)} aria-label={`Open ${post.author_name}'s post`}>
         <span className="sp-thumb">
           {post.kind === "video" ? (
@@ -69,13 +89,14 @@ export default function SharedPost({ id }) {
           <span>{post.caption || (post.kind === "video" ? "Video" : "Photo")}</span>
         </span>
       </button>
+      )}
 
       {createPortal(
         <div style={{ display: "contents" }} onClick={stop} onTouchStart={stop} onTouchMove={stop} onTouchEnd={stop} onPointerDown={stop} onMouseDown={stop}>
       {open && (
-        <div className="up-modal" onClick={() => setOpen(false)}>
+        <div className="up-modal" onClick={closeCard}>
           <div className="up-card" onClick={(e) => e.stopPropagation()}>
-            <button className="up-close" onClick={() => setOpen(false)} aria-label="Close">
+            <button className="up-close" onClick={closeCard} aria-label="Close">
               <i className="ti ti-x"></i>
             </button>
             <PostCard
@@ -104,7 +125,7 @@ export default function SharedPost({ id }) {
           post={menu}
           onClose={() => setMenu(null)}
           onRemoved={(kind) => {
-            setOpen(false);
+            closeCard();
             if (kind === "delete") setPost(null);
           }}
         />
