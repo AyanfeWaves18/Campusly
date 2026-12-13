@@ -17,6 +17,8 @@ import {
 } from "../lib/posts.js";
 import Comments from "./Comments.jsx";
 import ShareSheet from "./ShareSheet.jsx";
+import { MentionList, MentionText, useMentionInput } from "./Mentions.jsx";
+import { getUser } from "../utils/storage.js";
 import { useBackClose } from "../lib/backClose.js";
 import { slowNotice } from "../lib/slow.js";
 import "./Modals.css";
@@ -235,7 +237,15 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare
         )}
       </div>
 
-      {post.caption && <p className="pt-cap">{post.caption}</p>}
+      {post.caption && (
+        <p className="pt-cap">
+          <MentionText
+            text={post.caption}
+            mentions={post.mentions}
+            onProfile={(id) => navigate(id === getUser()?.id ? "/profile" : `/user/${id}`)}
+          />
+        </p>
+      )}
 
       <div className="pt-actions">
         <button
@@ -507,7 +517,7 @@ function NewPost({ onClose, onPosted }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState("");
   const [seconds, setSeconds] = useState(0);
-  const [caption, setCaption] = useState("");
+  const tagger = useMentionInput();
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
   useBackClose(() => (busy ? false : onClose()));
@@ -549,7 +559,7 @@ function NewPost({ onClose, onPosted }) {
   async function submit() {
     if (!file || busy) return;
     setBusy(true);
-    const res = await createPost({ file, seconds: seconds || 1, caption });
+    const res = await createPost({ file, seconds: seconds || 1, caption: tagger.text, mentions: tagger.mentionIds() });
     setBusy(false);
     if (res.error) {
       toast(res.error, "err");
@@ -596,15 +606,18 @@ function NewPost({ onClose, onPosted }) {
         <div className="pc-cap">
           <textarea
             id="pc-caption"
+            ref={tagger.ref}
             rows="3"
             maxLength={300}
-            placeholder="Say something about it"
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
+            placeholder="Say something about it. Type @ to tag someone"
+            value={tagger.text}
+            onChange={tagger.onType}
             disabled={busy}
           />
-          <span>{caption.length} / 300</span>
+          <button type="button" className="pc-at" onClick={tagger.insertAt} disabled={busy} aria-label="Tag someone">@</button>
+          <span>{tagger.text.length} / 300</span>
         </div>
+        <MentionList pick={tagger.pick} onChoose={tagger.choose} />
 
         <p className="pc-hint">
           <i className="ti ti-world"></i>

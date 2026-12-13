@@ -43,7 +43,7 @@ export async function searchPeople(query) {
 }
 
 // Uploads the file into your own folder, then adds the post
-export async function createPost({ file, seconds, caption }) {
+export async function createPost({ file, seconds, caption, mentions = [] }) {
   const me = getUser()?.id;
   if (!me) return { error: "Log in first." };
   if (!isAllowedType(file)) {
@@ -66,6 +66,7 @@ export async function createPost({ file, seconds, caption }) {
     p_path: path,
     p_seconds: kind === "video" ? Math.max(1, Math.min(MAX_SECONDS, Math.round(seconds || 1))) : null,
     p_caption: caption || "",
+    p_mentions: mentions,
   });
   if (error) {
     await supabase.storage.from("posts").remove([path]); // don't leave a file with no post

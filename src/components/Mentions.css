@@ -1,0 +1,72 @@
+.pt-tag {
+  padding: 0;
+  background: none;
+  border: none;
+  color: #3b82f6;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.pc-at {
+  position: absolute;
+  left: 8px;
+  bottom: 2px;
+  width: 36px;
+  height: 36px;
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mn-list {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 6px;
+  padding: 4px 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.mn-note {
+  margin: 0;
+  padding: 12px 8px;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.mn-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 8px;
+  background: none;
+  border: none;
+  border-radius: 12px;
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.mn-row:hover {
+  background: var(--chip);
+}
+.mn-row span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.mn-row b {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+.mn-row small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
