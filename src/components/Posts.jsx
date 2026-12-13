@@ -15,6 +15,7 @@ import {
   searchPeople,
   toggleLike,
 } from "../lib/posts.js";
+import Comments from "./Comments.jsx";
 import { slowNotice } from "../lib/slow.js";
 import "./Modals.css";
 import "./Posts.css";
@@ -201,7 +202,7 @@ export function ImageViewer({ post, onClose }) {
 }
 
 /* ---------- One post ---------- */
-export function PostCard({ post, onLike, onMenu, onOpenImage }) {
+export function PostCard({ post, onLike, onMenu, onOpenImage, onComment }) {
   const navigate = useNavigate();
   const [a, b] = colorFor(post.user_id);
   return (
@@ -250,6 +251,14 @@ export function PostCard({ post, onLike, onMenu, onOpenImage }) {
           </svg>
           {post.like_count}
         </button>
+        {onComment && (
+          <button className="pt-like" onClick={() => onComment(post)} aria-label="Comments">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1 1 21 12z" />
+            </svg>
+            {post.comment_count || 0}
+          </button>
+        )}
       </div>
     </article>
   );
@@ -700,6 +709,7 @@ export default function Posts({ refreshKey = 0 }) {
   const [composing, setComposing] = useState(false);
   const [menu, setMenu] = useState(null);
   const [viewer, setViewer] = useState(null);
+  const [commenting, setCommenting] = useState(null);
   const reqId = useRef(0);
   const toastRef = useRef(toast);
   toastRef.current = toast;
@@ -781,7 +791,7 @@ export default function Posts({ refreshKey = 0 }) {
       ) : (
         <div className="pt-list">
           {posts.map((p) => (
-            <PostCard key={p.id} post={p} onLike={like} onMenu={setMenu} onOpenImage={setViewer} />
+            <PostCard key={p.id} post={p} onLike={like} onMenu={setMenu} onOpenImage={setViewer} onComment={setCommenting} />
           ))}
           {more && (
             <button className="pt-loadmore" onClick={loadMore} disabled={busyMore}>
@@ -795,6 +805,15 @@ export default function Posts({ refreshKey = 0 }) {
         <i className="ti ti-plus"></i>
       </button>
 
+      {commenting && (
+        <Comments
+          post={commenting}
+          onClose={() => setCommenting(null)}
+          onCount={(id, d) =>
+            setPosts((list) => list.map((p) => (p.id === id ? { ...p, comment_count: Math.max(0, (p.comment_count || 0) + d) } : p)))
+          }
+        />
+      )}
       {viewer && <ImageViewer post={viewer} onClose={() => setViewer(null)} />}
       {menu && <PostMenu post={menu} onClose={() => setMenu(null)} onRemoved={(k) => removed(k, menu)} />}
       {composing && (

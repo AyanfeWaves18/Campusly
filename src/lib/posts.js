@@ -93,3 +93,25 @@ export async function deletePost(id) {
   if (data) await supabase.storage.from("posts").remove([data]);
   return {};
 }
+
+// Comments
+export async function fetchComments(postId, before = null, limit = 20) {
+  const { data, error } = await supabase.rpc("post_comments", { p_post: postId, p_before: before, p_limit: limit });
+  if (error) {
+    return { error: error.message && error.message.length < 80 ? error.message : "Couldn't load comments." };
+  }
+  return { comments: data || [] };
+}
+
+export async function addComment(postId, body) {
+  const { data, error } = await supabase.rpc("add_comment", { p_post: postId, p_body: body });
+  if (error) return { error: error.message && error.message.length < 120 ? error.message : "Couldn't post your comment." };
+  const row = Array.isArray(data) ? data[0] : data;
+  return { comment: row };
+}
+
+export async function deleteComment(id) {
+  const { error } = await supabase.rpc("delete_comment", { p_comment: id });
+  if (error) return { error: "Couldn't delete that comment." };
+  return {};
+}

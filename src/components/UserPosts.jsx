@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "./Toast.jsx";
 import { ImageViewer, PostCard, PostMenu } from "./Posts.jsx";
+import Comments from "./Comments.jsx";
 import { fetchUserPosts, toggleLike } from "../lib/posts.js";
 import "./UserPosts.css";
 
@@ -17,6 +18,7 @@ export default function UserPosts({ userId }) {
   const [openId, setOpenId] = useState(null);
   const [menu, setMenu] = useState(null);
   const [viewer, setViewer] = useState(null);
+  const [commenting, setCommenting] = useState(null);
   const reqId = useRef(0);
 
   const load = useCallback(async () => {
@@ -111,12 +113,21 @@ export default function UserPosts({ userId }) {
             <button className="up-close" onClick={() => setOpenId(null)} aria-label="Close">
               <i className="ti ti-x"></i>
             </button>
-            <PostCard post={open} onLike={like} onMenu={setMenu} onOpenImage={setViewer} />
+            <PostCard post={open} onLike={like} onMenu={setMenu} onOpenImage={setViewer} onComment={setCommenting} />
           </div>
         </div>
       )}
 
       {viewer && <ImageViewer post={viewer} onClose={() => setViewer(null)} />}
+      {commenting && (
+        <Comments
+          post={commenting}
+          onClose={() => setCommenting(null)}
+          onCount={(id, d) =>
+            setPosts((list) => list.map((p) => (p.id === id ? { ...p, comment_count: Math.max(0, (p.comment_count || 0) + d) } : p)))
+          }
+        />
+      )}
       {menu && (
         <PostMenu
           post={menu}
