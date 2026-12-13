@@ -61,18 +61,24 @@ function videoLength(url) {
   });
 }
 
-/* ---------- Video: tap to pause or play, press and hold to watch at 2x ---------- */
+/* ---------- Video: controls underneath, tap to pause or play, press and hold for 2x ---------- */
 let activeVideo = null; // only one video plays at a time
+const SPEEDS = [1, 1.5, 2, 0.5];
 
 function VideoPlayer({ src }) {
   const toast = useToast();
   const stall = useRef(null);
+  const box = useRef(null);
   const ref = useRef(null);
   const holdTimer = useRef(null);
   const held = useRef(false);
+  const rate = useRef(1);
   const [playing, setPlaying] = useState(false);
   const [fast, setFast] = useState(false);
-  const [progress, setProgress] = useState(0);
+  const [now, setNow] = useState(0);
+  const [length, setLength] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [speed, setSpeed] = useState(1);
 
   function toggle() {
     const v = ref.current;
@@ -80,6 +86,8 @@ function VideoPlayer({ src }) {
     if (v.paused) {
       if (activeVideo && activeVideo !== v) activeVideo.pause();
       activeVideo = v;
+      // Watched to the end? Start again from the top
+      if (v.ended) v.currentTime = 0;
       v.play().catch(() => {});
     } else {
       v.pause();
@@ -88,7 +96,7 @@ function VideoPlayer({ src }) {
 
   function endHold() {
     clearTimeout(holdTimer.current);
-    if (held.current && ref.current) ref.current.playbackRate = 1;
+    if (held.current && ref.current) ref.current.playbackRate = rate.current;
     held.current = false;
     setFast(false);
   }
@@ -115,11 +123,41 @@ function VideoPlayer({ src }) {
     toggle();
   }
 
-  function seek(e) {
+  function seekTo(e) {
     const v = ref.current;
     if (!v || !v.duration) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    v.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * v.duration;
+    v.currentTime = (Number(e.target.value) / 1000) * v.duration;
+    setNow(v.currentTime);
+  }
+
+  function toggleMute() {
+    const v = ref.current;
+    if (!v) return;
+    v.muted = !v.muted;
+    setMuted(v.muted);
+  }
+
+  function nextSpeed() {
+    const v = ref.current;
+    const next = SPEEDS[(SPEEDS.indexOf(rate.current) + 1) % SPEEDS.length];
+    rate.current = next;
+    if (v) v.playbackRate = next;
+    setSpeed(next);
+  }
+
+  function fullscreen() {
+    const v = ref.current;
+    const el = box.current;
+    if (!v || !el) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+    } else if (el.requestFullscreen) {
+      el.requestFullscreen().catch(() => {});
+    } else if (el.webkitRequestFullscreen) {
+      el.webkitRequestFullscreen();
+    } else if (v.webkitEnterFullscreen) {
+      v.webkitEnterFullscreen(); // iPhone: the phone's own player takes over
+    }
   }
 
   useEffect(() => () => {
@@ -136,53 +174,102 @@ function VideoPlayer({ src }) {
   const flowing = () => clearTimeout(stall.current);
 
   return (
-    <div className="pv">
-      <video
-        ref={ref}
-        src={src}
-        playsInline
-        preload="metadata"
-        disablePictureInPicture
-        controlsList="nodownload"
-        onWaiting={waiting}
-        onPlaying={flowing}
-        onCanPlay={flowing}
-        onPlay={() => setPlaying(true)}
-        onPause={() => {
-          flowing();
-          setPlaying(false);
-        }}
-        onEnded={() => setPlaying(false)}
-        onTimeUpdate={(e) => setProgress(e.currentTarget.duration ? (e.currentTarget.currentTime / e.currentTarget.duration) * 100 : 0)}
-      />
-      <div
-        className="pv-tap"
-        role="button"
-        tabIndex={0}
-        aria-label={playing ? "Pause video" : "Play video"}
-        onPointerDown={down}
-        onPointerUp={up}
-        onPointerCancel={endHold}
-        onPointerLeave={endHold}
-        onContextMenu={(e) => e.preventDefault()}
-        onKeyDown={(e) => {
-          if (e.key === " " || e.key === "Enter") {
-            e.preventDefault();
-            toggle();
-          }
-        }}
-      >
-        {!playing && (
-          <span className="pv-play">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <div className="pv" ref={box}>
+      <div className="pv-stage">
+        <video
+          ref={ref}
+          src={src}
+          playsInline
+          preload="metadata"
+          disablePictureInPicture
+          controlsList="nodownload"
+          onWaiting={waiting}
+          onPlaying={flowing}
+          onCanPlay={flowing}
+          onLoadedMetadata={(e) => setLength(e.currentTarget.duration || 0)}
+          onDurationChange={(e) => setLength(e.currentTarget.duration || 0)}
+          onPlay={() => setPlaying(true)}
+          onPause={() => {
+            flowing();
+            setPlaying(false);
+          }}
+          onEnded={() => setPlaying(false)}
+          onTimeUpdate={(e) => setNow(e.currentTarget.currentTime)}
+        />
+        <div
+          className="pv-tap"
+          role="button"
+          tabIndex={0}
+          aria-label={playing ? "Pause video" : "Play video"}
+          onPointerDown={down}
+          onPointerUp={up}
+          onPointerCancel={endHold}
+          onPointerLeave={endHold}
+          onContextMenu={(e) => e.preventDefault()}
+          onKeyDown={(e) => {
+            if (e.key === " " || e.key === "Enter") {
+              e.preventDefault();
+              toggle();
+            }
+          }}
+        >
+          {!playing && (
+            <span className="pv-play">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z" />
+              </svg>
+            </span>
+          )}
+          {fast && <span className="pv-fast">2x</span>}
+        </div>
+      </div>
+
+      <div className="pv-bar">
+        <button className="pv-btn" onClick={toggle} aria-label={playing ? "Pause" : "Play"}>
+          {playing ? (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M8 5.5v13a1 1 0 0 0 1.5.9l10.5-6.5a1 1 0 0 0 0-1.8L9.5 4.6A1 1 0 0 0 8 5.5z" />
             </svg>
-          </span>
-        )}
-        {fast && <span className="pv-fast">2x</span>}
-      </div>
-      <div className="pv-seek" onPointerDown={seek} role="presentation">
-        <span style={{ width: `${progress}%` }}></span>
+          )}
+        </button>
+        <span className="pv-time">{clock(now)}</span>
+        <input
+          className="pv-range"
+          type="range"
+          min="0"
+          max="1000"
+          value={length ? Math.min(1000, Math.round((now / length) * 1000)) : 0}
+          onChange={seekTo}
+          aria-label="Seek"
+          style={{ "--pv-fill": `${length ? Math.min(100, (now / length) * 100) : 0}%` }}
+        />
+        <span className="pv-time">{clock(length)}</span>
+        <button className="pv-btn pv-speed" onClick={nextSpeed} aria-label={`Speed ${speed}x. Tap to change`}>
+          {speed}x
+        </button>
+        <button className="pv-btn" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
+          {muted ? (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" />
+              <path d="m16 9 5 6m0-6-5 6" />
+            </svg>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M11 5 6 9H3v6h3l5 4V5z" fill="currentColor" />
+              <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a9 9 0 0 1 0 12" />
+            </svg>
+          )}
+        </button>
+        <button className="pv-btn" onClick={fullscreen} aria-label="Full screen">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+          </svg>
+        </button>
       </div>
     </div>
   );
@@ -617,7 +704,7 @@ function NewPost({ onClose, onPosted }) {
           <button type="button" className="pc-at" onClick={tagger.insertAt} disabled={busy} aria-label="Tag someone">@</button>
           <span>{tagger.text.length} / 300</span>
         </div>
-        <MentionList pick={tagger.pick} onChoose={tagger.choose} />
+        <MentionList pick={tagger.pick} recents={tagger.recents} onChoose={tagger.choose} />
 
         <p className="pc-hint">
           <i className="ti ti-world"></i>

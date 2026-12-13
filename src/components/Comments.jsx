@@ -4,6 +4,7 @@ import Avatar from "./Avatar.jsx";
 import { useToast } from "./Toast.jsx";
 import { getUser } from "../utils/storage.js";
 import { useBackClose } from "../lib/backClose.js";
+import { MentionList, useMentionInput } from "./Mentions.jsx";
 import { loadPhotoUrls } from "../lib/photos.js";
 import { reportReasons } from "../utils/options.js";
 import {
@@ -211,16 +212,14 @@ export default function Comments({ post, onClose, onCount }) {
   const [loadError, setLoadError] = useState("");
   const [more, setMore] = useState(false);
   const [busyMore, setBusyMore] = useState(false);
-  const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState(null); // { parentId, name }
   const [sending, setSending] = useState(false);
   const [menu, setMenu] = useState(null);
-  const [tags, setTags] = useState([]); // people tagged so far: { id, name }
-  const [pick, setPick] = useState(null); // { token, results, busy } while typing @name
   const [photos, setPhotos] = useState({}); // photo path -> viewing link
   const asked = useRef(new Set());
-  const boxRef = useRef(null);
-  const pickReq = useRef(0);
+  const tagger = useMentionInput();
+  const { text, setText, tags, setTags, pick, onType, choose, insertAt } = tagger;
+  const boxRef = tagger.ref;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -316,67 +315,6 @@ export default function Comments({ post, onClose, onCount }) {
     apply(res.liked, res.count);
   }
 
-  // Typing @name opens a list of people to tag
-  function onType(e) {
-    const v = e.target.value;
-    setText(v);
-    const caret = e.target.selectionStart ?? v.length;
-    const m = /(^|\s)@([^\s@]{0,30})$/.exec(v.slice(0, caret));
-    if (!m) {
-      pickReq.current++;
-      setPick(null);
-      return;
-    }
-    const token = m[2];
-    if (token.length < 2) {
-      pickReq.current++;
-      setPick({ token, results: [], busy: false });
-      return;
-    }
-    const id = ++pickReq.current;
-    setPick({ token, results: [], busy: true });
-    setTimeout(async () => {
-      if (id !== pickReq.current) return;
-      const res = await searchPeople(token);
-      if (id !== pickReq.current) return;
-      setPick({ token, results: res.people || [], busy: false });
-    }, 250);
-  }
-
-  function choose(p) {
-    const el = boxRef.current;
-    const caret = el?.selectionStart ?? text.length;
-    const before = text.slice(0, caret).replace(/@[^\s@]{0,30}$/, `@${p.name} `);
-    const after = text.slice(caret);
-    setText(before + after);
-    setTags((t) => (t.some((x) => x.id === p.id) ? t : [...t, { id: p.id, name: p.name }]));
-    pickReq.current++;
-    setPick(null);
-    setTimeout(() => {
-      if (el) {
-        el.focus();
-        el.setSelectionRange(before.length, before.length);
-      }
-    }, 0);
-  }
-
-  // The @ button: puts an @ at the cursor and starts the list
-  function insertAt() {
-    const el = boxRef.current;
-    const caret = el?.selectionStart ?? text.length;
-    const lead = caret > 0 && !/\s/.test(text[caret - 1]) ? " " : "";
-    const next = `${text.slice(0, caret)}${lead}@${text.slice(caret)}`;
-    setText(next);
-    setPick({ token: "", results: [], busy: false });
-    setTimeout(() => {
-      if (el) {
-        el.focus();
-        const pos = caret + lead.length + 1;
-        el.setSelectionRange(pos, pos);
-      }
-    }, 0);
-  }
-
   // Tapping a comment (or Reply) points the box at it
   function startReply(c) {
     const parentId = c.parent_id || c.id;
@@ -385,7 +323,7 @@ export default function Comments({ post, onClose, onCount }) {
     const tagThem = c.parent_id && !c.is_mine && c.author_name;
     setText(tagThem ? `@${c.author_name} ` : "");
     setTags(tagThem ? [{ id: c.user_id, name: c.author_name }] : []);
-    setPick(null);
+    tagger.clearPick();
     setTimeout(() => {
       const el = boxRef.current;
       if (el) {
@@ -410,7 +348,7 @@ export default function Comments({ post, onClose, onCount }) {
     const added = res.comment;
     setText("");
     setTags([]);
-    setPick(null);
+    tagger.clearPick();
     setReplyTo(null);
     if (added.parent_id) {
       const pid = added.parent_id;
@@ -529,27 +467,7 @@ export default function Comments({ post, onClose, onCount }) {
             </button>
           </div>
         )}
-        {pick && (
-          <div className="cm-pick" role="listbox" aria-label="People to tag">
-            {pick.token.length < 2 ? (
-              <p className="cm-pick-note">Type a name to tag someone</p>
-            ) : pick.busy ? (
-              <p className="cm-pick-note">Searching...</p>
-            ) : pick.results.length === 0 ? (
-              <p className="cm-pick-note">No one found</p>
-            ) : (
-              pick.results.map((p) => (
-                <button key={p.id} className="cm-pick-row" onMouseDown={(e) => e.preventDefault()} onClick={() => choose(p)}>
-                  <Avatar photo={null} name={p.name} size={34} />
-                  <span>
-                    <b>{p.name}</b>
-                    <small>{[p.department, p.uni].filter(Boolean).join(" · ")}</small>
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-        )}
+        <MentionList pick={pick} recents={tagger.recents} onChoose={choose} className="in-sheet" />
         <div className="cm-form">
           <button className="cm-at" onClick={insertAt} aria-label="Tag someone" type="button">@</button>
           <textarea
