@@ -103,11 +103,30 @@ export async function fetchComments(postId, before = null, limit = 20) {
   return { comments: data || [] };
 }
 
-export async function addComment(postId, body) {
-  const { data, error } = await supabase.rpc("add_comment", { p_post: postId, p_body: body });
+export async function addComment(postId, body, parentId = null) {
+  const { data, error } = await supabase.rpc("add_comment", { p_post: postId, p_body: body, p_parent: parentId });
   if (error) return { error: error.message && error.message.length < 120 ? error.message : "Couldn't post your comment." };
   const row = Array.isArray(data) ? data[0] : data;
   return { comment: row };
+}
+
+export async function fetchReplies(parentId) {
+  const { data, error } = await supabase.rpc("comment_replies", { p_parent: parentId, p_limit: 50 });
+  if (error) return { error: "Couldn't load replies." };
+  return { replies: data || [] };
+}
+
+export async function toggleCommentLike(id) {
+  const { data, error } = await supabase.rpc("toggle_comment_like", { p_comment: id });
+  if (error) return { error: "Couldn't update your like." };
+  const row = Array.isArray(data) ? data[0] : data;
+  return { liked: !!row?.liked, count: Number(row?.like_count) || 0 };
+}
+
+export async function reportComment(id, reason) {
+  const { error } = await supabase.rpc("report_comment", { p_comment: id, p_reason: reason });
+  if (error) return { error: error.message && error.message.length < 120 ? error.message : "Couldn't send your report." };
+  return {};
 }
 
 export async function deleteComment(id) {

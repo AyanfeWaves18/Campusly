@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "./Toast.jsx";
-import { addComment, deleteComment, fetchComments } from "../lib/posts.js";
+import { reportReasons } from "../utils/options.js";
+import {
+  addComment,
+  deleteComment,
+  fetchComments,
+  fetchReplies,
+  reportComment,
+  toggleCommentLike,
+} from "../lib/posts.js";
+import "./Modals.css";
 import "./Comments.css";
 
 const PAGE = 20;
@@ -24,17 +33,156 @@ function ago(ts) {
   return new Date(ts).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
+/* One comment or reply */
+function Row({ c, reply, onLike, onReply, onMenu, onProfile }) {
+  const [a, b] = colorFor(c.user_id);
+  return (
+    <div className={`cm-item ${reply ? "is-reply" : ""}`}>
+      <button
+        className="cm-av"
+        style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}
+        onClick={() => onProfile(c)}
+        aria-label={`Open ${c.author_name}'s profile`}
+      >
+        {c.author_name?.[0] || "?"}
+      </button>
+      <div className="cm-body">
+        <div className="cm-meta">
+          <button onClick={() => onProfile(c)}>{c.author_name || "Campusly user"}</button>
+          {c.is_creator && <em className="cm-creator">Creator</em>}
+          <span>{ago(c.created_at)}</span>
+        </div>
+        <p className="cm-text" onClick={() => onReply(c)}>{c.body}</p>
+        <div className="cm-acts">
+          <button onClick={() => onReply(c)}>Reply</button>
+        </div>
+      </div>
+      <button
+        className={`cm-heart ${c.liked_by_me ? "on" : ""}`}
+        onClick={() => onLike(c)}
+        aria-label={c.liked_by_me ? "Unlike comment" : "Like comment"}
+        aria-pressed={c.liked_by_me}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill={c.liked_by_me ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z" />
+        </svg>
+        {c.like_count > 0 && <span>{c.like_count}</span>}
+      </button>
+      <button className="cm-more-btn" onClick={() => onMenu(c)} aria-label="More options">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <circle cx="5" cy="12" r="1.7" />
+          <circle cx="12" cy="12" r="1.7" />
+          <circle cx="19" cy="12" r="1.7" />
+        </svg>
+      </button>
+    </div>
+  );
+}
+
+/* Report or delete one comment */
+function CommentMenu({ c, onClose, onDeleted }) {
+  const toast = useToast();
+  const [step, setStep] = useState("menu");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function doReport() {
+    if (!reason) {
+      toast("Pick a reason first", "err");
+      return;
+    }
+    setBusy(true);
+    const res = await reportComment(c.id, reason);
+    setBusy(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    toast("Report sent. Thanks for keeping Campusly safe.");
+    onClose();
+  }
+
+  async function doDelete() {
+    setBusy(true);
+    const res = await deleteComment(c.id);
+    setBusy(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    toast("Comment deleted");
+    onDeleted(c);
+    onClose();
+  }
+
+  return (
+    <div className="cm-menuwrap">
+      <div className="md-overlay" onClick={onClose}>
+        <div className="md-sheet" onClick={(e) => e.stopPropagation()}>
+          <h2>{c.is_mine ? "Your comment" : `${c.author_name}'s comment`}</h2>
+
+          {step === "menu" && (
+            <div className="md-list">
+              {c.can_delete && (
+                <button onClick={() => setStep("delete")}><i className="ti ti-trash"></i> Delete comment</button>
+              )}
+              {!c.is_mine && (
+                <button onClick={() => setStep("report")}><i className="ti ti-flag"></i> Report comment</button>
+              )}
+              <button className="ghost" onClick={onClose}>Cancel</button>
+            </div>
+          )}
+
+          {step === "report" && (
+            <>
+              <p className="md-text">Why are you reporting this comment?</p>
+              <div className="md-reasons">
+                {reportReasons.map((r) => (
+                  <label key={r} className={reason === r ? "on" : ""}>
+                    <input type="radio" name="comment-reason" checked={reason === r} onChange={() => setReason(r)} />
+                    {r}
+                  </label>
+                ))}
+              </div>
+              <div className="md-row">
+                <button className="md-btn ghost" onClick={() => setStep("menu")} disabled={busy}>Back</button>
+                <button className="md-btn" onClick={doReport} disabled={busy}>{busy ? "Sending..." : "Send report"}</button>
+              </div>
+            </>
+          )}
+
+          {step === "delete" && (
+            <>
+              <p className="md-text">
+                Delete this comment? This can't be undone.
+                {!c.parent_id && c.reply_count > 0 ? " The replies under it go too." : ""}
+              </p>
+              <div className="md-row">
+                <button className="md-btn ghost" onClick={() => setStep("menu")} disabled={busy}>Back</button>
+                <button className="md-btn danger" onClick={doDelete} disabled={busy}>{busy ? "Deleting..." : "Delete"}</button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* The comments for one post, as a sheet from the bottom */
 export default function Comments({ post, onClose, onCount }) {
   const toast = useToast();
   const navigate = useNavigate();
   const [items, setItems] = useState([]);
+  const [replies, setReplies] = useState({}); // parent id -> { list, open, loading }
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [more, setMore] = useState(false);
   const [busyMore, setBusyMore] = useState(false);
   const [text, setText] = useState("");
+  const [replyTo, setReplyTo] = useState(null); // { parentId, name }
   const [sending, setSending] = useState(false);
+  const [menu, setMenu] = useState(null);
   const boxRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -55,10 +203,10 @@ export default function Comments({ post, onClose, onCount }) {
   }, [load]);
 
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => e.key === "Escape" && !menu && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, menu]);
 
   // Grow the box as you type
   useEffect(() => {
@@ -81,30 +229,106 @@ export default function Comments({ post, onClose, onCount }) {
     setMore(res.comments.length === PAGE);
   }
 
+  async function openReplies(id) {
+    const cur = replies[id];
+    if (cur?.open) {
+      setReplies((r) => ({ ...r, [id]: { ...cur, open: false } }));
+      return;
+    }
+    if (cur?.list) {
+      setReplies((r) => ({ ...r, [id]: { ...cur, open: true } }));
+      return;
+    }
+    setReplies((r) => ({ ...r, [id]: { list: [], open: true, loading: true } }));
+    const res = await fetchReplies(id);
+    if (res.error) {
+      toast(res.error, "err");
+      setReplies((r) => ({ ...r, [id]: { list: null, open: false, loading: false } }));
+      return;
+    }
+    setReplies((r) => ({ ...r, [id]: { list: res.replies, open: true, loading: false } }));
+  }
+
+  // Like a comment or a reply: show it straight away, then settle on the real count
+  async function like(c) {
+    const apply = (liked, count) => {
+      const edit = (x) => (x.id === c.id ? { ...x, liked_by_me: liked, like_count: count } : x);
+      setItems((list) => list.map(edit));
+      setReplies((r) => {
+        const next = {};
+        Object.keys(r).forEach((k) => {
+          next[k] = r[k].list ? { ...r[k], list: r[k].list.map(edit) } : r[k];
+        });
+        return next;
+      });
+    };
+    apply(!c.liked_by_me, Math.max(0, c.like_count + (c.liked_by_me ? -1 : 1)));
+    const res = await toggleCommentLike(c.id);
+    if (res.error) {
+      apply(c.liked_by_me, c.like_count);
+      toast(res.error, "err");
+      return;
+    }
+    apply(res.liked, res.count);
+  }
+
+  // Tapping a comment (or Reply) points the box at it
+  function startReply(c) {
+    const parentId = c.parent_id || c.id;
+    setReplyTo({ parentId, name: c.author_name || "Campusly user" });
+    // Replying to a reply: start with their name so it's clear who you mean
+    setText(c.parent_id && !c.is_mine ? `@${c.author_name} ` : "");
+    setTimeout(() => {
+      const el = boxRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    }, 0);
+  }
+
   async function send() {
     const body = text.trim();
     if (!body || sending) return;
     setSending(true);
-    const res = await addComment(post.id, body);
+    const res = await addComment(post.id, body, replyTo?.parentId || null);
     setSending(false);
     if (res.error || !res.comment) {
       toast(res.error || "Couldn't post your comment.", "err");
       return;
     }
+    const added = res.comment;
     setText("");
-    setItems((list) => [res.comment, ...list]);
+    setReplyTo(null);
+    if (added.parent_id) {
+      const pid = added.parent_id;
+      setItems((list) => list.map((x) => (x.id === pid ? { ...x, reply_count: (x.reply_count || 0) + 1 } : x)));
+      setReplies((r) => {
+        const cur = r[pid];
+        // If the replies aren't loaded yet, they load fresh when opened (and will include this one)
+        return cur?.list ? { ...r, [pid]: { ...cur, open: true, list: [...cur.list, added] } } : r;
+      });
+      if (!replies[pid]?.list) openReplies(pid);
+    } else {
+      setItems((list) => [added, ...list]);
+    }
     onCount?.(post.id, 1);
   }
 
-  async function remove(c) {
-    if (!window.confirm("Delete this comment?")) return;
-    const res = await deleteComment(c.id);
-    if (res.error) {
-      toast(res.error, "err");
-      return;
+  function deleted(c) {
+    if (c.parent_id) {
+      setReplies((r) => ({ ...r, [c.parent_id]: { ...r[c.parent_id], list: (r[c.parent_id].list || []).filter((x) => x.id !== c.id) } }));
+      setItems((list) => list.map((x) => (x.id === c.parent_id ? { ...x, reply_count: Math.max(0, (x.reply_count || 0) - 1) } : x)));
+      onCount?.(post.id, -1);
+    } else {
+      setItems((list) => list.filter((x) => x.id !== c.id));
+      setReplies((r) => {
+        const { [c.id]: _gone, ...rest } = r;
+        return rest;
+      });
+      onCount?.(post.id, -(1 + (c.reply_count || 0)));
     }
-    setItems((list) => list.filter((x) => x.id !== c.id));
-    onCount?.(post.id, -1);
+    if (replyTo?.parentId === c.id) setReplyTo(null);
   }
 
   function onKeyDown(e) {
@@ -120,6 +344,8 @@ export default function Comments({ post, onClose, onCount }) {
     onClose();
     navigate(c.is_mine ? "/profile" : `/user/${c.user_id}`);
   }
+
+  const rowProps = { onLike: like, onReply: startReply, onMenu: setMenu, onProfile: goTo };
 
   return (
     <div className="cm-overlay" onClick={onClose}>
@@ -145,23 +371,24 @@ export default function Comments({ post, onClose, onCount }) {
           ) : (
             <>
               {items.map((c) => {
-                const [a, b] = colorFor(c.user_id);
+                const r = replies[c.id];
                 return (
-                  <div className="cm-item" key={c.id}>
-                    <button className="cm-av" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }} onClick={() => goTo(c)} aria-label={`Open ${c.author_name}'s profile`}>
-                      {c.author_name?.[0] || "?"}
-                    </button>
-                    <div className="cm-body">
-                      <div className="cm-meta">
-                        <button onClick={() => goTo(c)}>{c.author_name || "Campusly user"}</button>
-                        <span>{ago(c.created_at)}</span>
-                      </div>
-                      <p>{c.body}</p>
-                    </div>
-                    {c.can_delete && (
-                      <button className="cm-del" onClick={() => remove(c)} aria-label="Delete comment">
-                        <i className="ti ti-trash"></i>
+                  <div key={c.id}>
+                    <Row c={c} {...rowProps} />
+                    {c.reply_count > 0 && (
+                      <button className="cm-viewrep" onClick={() => openReplies(c.id)}>
+                        {r?.open
+                          ? "Hide replies"
+                          : `View ${c.reply_count} ${c.reply_count === 1 ? "reply" : "replies"}`}
                       </button>
+                    )}
+                    {r?.open && (
+                      <div className="cm-replies">
+                        {r.loading && <p className="cm-note small">Loading...</p>}
+                        {(r.list || []).map((x) => (
+                          <Row key={x.id} c={x} reply {...rowProps} />
+                        ))}
+                      </div>
                     )}
                   </div>
                 );
@@ -175,6 +402,20 @@ export default function Comments({ post, onClose, onCount }) {
           )}
         </div>
 
+        {replyTo && (
+          <div className="cm-replying">
+            <span>Replying to <b>{replyTo.name}</b></span>
+            <button
+              onClick={() => {
+                setReplyTo(null);
+                setText("");
+              }}
+              aria-label="Cancel reply"
+            >
+              <i className="ti ti-x"></i>
+            </button>
+          </div>
+        )}
         <div className="cm-form">
           <textarea
             ref={boxRef}
@@ -183,14 +424,22 @@ export default function Comments({ post, onClose, onCount }) {
             maxLength={MAX}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Add a comment"
-            aria-label="Add a comment"
+            placeholder={replyTo ? "Write a reply" : "Add a comment"}
+            aria-label={replyTo ? "Write a reply" : "Add a comment"}
           />
           <button className="cm-send" onClick={send} disabled={sending || !text.trim()}>
             {sending ? "..." : "Send"}
           </button>
         </div>
       </div>
+
+      {menu && (
+        <CommentMenu
+          c={menu}
+          onClose={() => setMenu(null)}
+          onDeleted={deleted}
+        />
+      )}
     </div>
   );
 }
