@@ -342,7 +342,7 @@ function MessagesBody() {
                     {draft
                       ? <><i className="draft-tag">Draft:</i> {draft}</>
                       : c.last_body
-                      ? `${c.last_from_me ? "You: " : ""}${c.last_body}`
+                      ? `${c.last_from_me ? "You: " : ""}${/^\[post:[0-9a-f-]{36}\]$/i.test(c.last_body) ? "Shared a post" : c.last_body}`
                       : "It's a match. Say hi!"}
                   </span>
                 </div>

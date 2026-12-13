@@ -1,5 +1,6 @@
 import { supabase } from "./supabase.js";
 import { getUser } from "../utils/storage.js";
+import { sendMessage } from "./chat.js";
 
 export const MAX_SECONDS = 60; // one minute
 export const MAX_BYTES = 50 * 1024 * 1024; // 50 MB, the most Supabase's free plan accepts
@@ -133,4 +134,26 @@ export async function deleteComment(id) {
   const { error } = await supabase.rpc("delete_comment", { p_comment: id });
   if (error) return { error: "Couldn't delete that comment." };
   return {};
+}
+
+// Sharing a post sends it to one person in a chat. The message is just this tag, and the chat shows it as a post.
+const SHARE_TAG = /^\[post:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\]$/i;
+export function sharedPostId(body) {
+  const m = SHARE_TAG.exec(String(body || "").trim());
+  return m ? m[1] : null;
+}
+
+export async function sharePost(partnerId, postId) {
+  const res = await sendMessage(partnerId, `[post:${postId}]`);
+  if (res.error) return { error: res.error };
+  return {};
+}
+
+// One post by id (null when it was removed or you can't see it)
+export async function fetchPost(id) {
+  const { data, error } = await supabase.rpc("get_post", { p_post: id });
+  if (error) return { error: "Couldn't load that post." };
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return { post: null };
+  return { post: { ...row, like_count: Number(row.like_count) || 0, comment_count: Number(row.comment_count) || 0, url: postUrl(row.path) } };
 }

@@ -14,6 +14,8 @@ import { useToast } from "../components/Toast.jsx";
 import { getUser, isLoggedIn } from "../utils/storage.js";
 import { formatWhen } from "../utils/data.js";
 import { fetchPerson } from "../lib/people.js";
+import { sharedPostId } from "../lib/posts.js";
+import SharedPost from "../components/SharedPost.jsx";
 import { likePerson } from "../lib/likes.js";
 import { loadVoiceUrls, sendVoiceNote } from "../lib/voice.js";
 import { fetchInvitesWith, respondToInvite, subscribeToInvites } from "../lib/invites.js";
@@ -668,6 +670,8 @@ export default function Chat() {
                     busy={busyInvite}
                     onAnswer={answerInvite}
                   />
+                ) : sharedPostId(m.body) ? (
+                  <SharedPost id={sharedPostId(m.body)} />
                 ) : (
                   <span className="ch-text">{m.body}</span>
                 )}

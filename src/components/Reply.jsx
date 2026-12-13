@@ -163,6 +163,7 @@ export function useSwipeReply(onReply) {
 // What a message looks like in a quote or in the "Replying to" bar
 export function previewOf(m) {
   if (m.audio_path) return "Voice note";
+  if (/^\[post:[0-9a-f-]{36}\]$/i.test(String(m.body || "").trim())) return "Shared a post";
   const t = String(m.body || "").replace(/\s+/g, " ").trim();
   return (t || "Message").slice(0, 120);
 }

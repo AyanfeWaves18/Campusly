@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "./Toast.jsx";
 import { ImageViewer, PostCard, PostMenu } from "./Posts.jsx";
 import Comments from "./Comments.jsx";
+import ShareSheet from "./ShareSheet.jsx";
 import { fetchUserPosts, toggleLike } from "../lib/posts.js";
 import "./UserPosts.css";
 
@@ -19,6 +20,7 @@ export default function UserPosts({ userId }) {
   const [menu, setMenu] = useState(null);
   const [viewer, setViewer] = useState(null);
   const [commenting, setCommenting] = useState(null);
+  const [sharing, setSharing] = useState(null);
   const reqId = useRef(0);
 
   const load = useCallback(async () => {
@@ -113,12 +115,13 @@ export default function UserPosts({ userId }) {
             <button className="up-close" onClick={() => setOpenId(null)} aria-label="Close">
               <i className="ti ti-x"></i>
             </button>
-            <PostCard post={open} onLike={like} onMenu={setMenu} onOpenImage={setViewer} onComment={setCommenting} />
+            <PostCard post={open} onLike={like} onMenu={setMenu} onOpenImage={setViewer} onComment={setCommenting} onShare={setSharing} />
           </div>
         </div>
       )}
 
       {viewer && <ImageViewer post={viewer} onClose={() => setViewer(null)} />}
+      {sharing && <ShareSheet post={sharing} onClose={() => setSharing(null)} />}
       {commenting && (
         <Comments
           post={commenting}

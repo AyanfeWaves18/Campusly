@@ -16,6 +16,7 @@ import {
   toggleLike,
 } from "../lib/posts.js";
 import Comments from "./Comments.jsx";
+import ShareSheet from "./ShareSheet.jsx";
 import { slowNotice } from "../lib/slow.js";
 import "./Modals.css";
 import "./Posts.css";
@@ -202,7 +203,7 @@ export function ImageViewer({ post, onClose }) {
 }
 
 /* ---------- One post ---------- */
-export function PostCard({ post, onLike, onMenu, onOpenImage, onComment }) {
+export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare }) {
   const navigate = useNavigate();
   const [a, b] = colorFor(post.user_id);
   return (
@@ -257,6 +258,13 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment }) {
               <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.6A8 8 0 1 1 21 12z" />
             </svg>
             {post.comment_count || 0}
+          </button>
+        )}
+        {onShare && (
+          <button className="pt-like" onClick={() => onShare(post)} aria-label="Share with someone on Campusly">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+              <path d="M21 4 10.5 14.5M21 4l-6.5 17-4-6.5L4 10.5 21 4z" />
+            </svg>
           </button>
         )}
       </div>
@@ -710,6 +718,7 @@ export default function Posts({ refreshKey = 0 }) {
   const [menu, setMenu] = useState(null);
   const [viewer, setViewer] = useState(null);
   const [commenting, setCommenting] = useState(null);
+  const [sharing, setSharing] = useState(null);
   const reqId = useRef(0);
   const toastRef = useRef(toast);
   toastRef.current = toast;
@@ -791,7 +800,7 @@ export default function Posts({ refreshKey = 0 }) {
       ) : (
         <div className="pt-list">
           {posts.map((p) => (
-            <PostCard key={p.id} post={p} onLike={like} onMenu={setMenu} onOpenImage={setViewer} onComment={setCommenting} />
+            <PostCard key={p.id} post={p} onLike={like} onMenu={setMenu} onOpenImage={setViewer} onComment={setCommenting} onShare={setSharing} />
           ))}
           {more && (
             <button className="pt-loadmore" onClick={loadMore} disabled={busyMore}>
@@ -805,6 +814,7 @@ export default function Posts({ refreshKey = 0 }) {
         <i className="ti ti-plus"></i>
       </button>
 
+      {sharing && <ShareSheet post={sharing} onClose={() => setSharing(null)} />}
       {commenting && (
         <Comments
           post={commenting}
