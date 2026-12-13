@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useToast } from "./Toast.jsx";
 import { ImageViewer, PostCard, PostMenu } from "./Posts.jsx";
 import Comments from "./Comments.jsx";
+import { useBackClose } from "../lib/backClose.js";
 import ShareSheet from "./ShareSheet.jsx";
 import { fetchUserPosts, toggleLike } from "../lib/posts.js";
 import "./UserPosts.css";
@@ -68,7 +69,37 @@ export default function UserPosts({ userId }) {
     flip(res.liked, res.count);
   }
 
-  const open = posts.find((p) => p.id === openId);
+  const isOpen = openId !== null;
+  const modalRef = useRef(null);
+  const endRef = useRef(null);
+  useBackClose(() => setOpenId(null), isOpen);
+
+  // Opening a post: jump to it in the list. The ones before and after it are right there to scroll to.
+  useEffect(() => {
+    if (!isOpen) return;
+    const el = modalRef.current?.querySelector(`[data-post="${openId}"]`);
+    if (el) el.scrollIntoView({ block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // Nothing left to scroll through (the last one was deleted)
+  useEffect(() => {
+    if (isOpen && posts.length === 0) setOpenId(null);
+  }, [isOpen, posts.length]);
+
+  // Reaching the bottom loads the next batch
+  useEffect(() => {
+    if (!isOpen || !more || !endRef.current) return undefined;
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) loadMore();
+      },
+      { root: modalRef.current, rootMargin: "400px" }
+    );
+    io.observe(endRef.current);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, more, posts.length, busyMore]);
 
   return (
     <section className="up">
@@ -109,13 +140,18 @@ export default function UserPosts({ userId }) {
         </>
       )}
 
-      {open && (
-        <div className="up-modal" onClick={() => setOpenId(null)}>
-          <div className="up-card" onClick={(e) => e.stopPropagation()}>
-            <button className="up-close" onClick={() => setOpenId(null)} aria-label="Close">
-              <i className="ti ti-x"></i>
-            </button>
-            <PostCard post={open} onLike={like} onMenu={setMenu} onOpenImage={setViewer} onComment={setCommenting} onShare={setSharing} />
+      {isOpen && (
+        <div className="up-modal" ref={modalRef}>
+          <button className="up-close" onClick={() => setOpenId(null)} aria-label="Close">
+            <i className="ti ti-x"></i>
+          </button>
+          <div className="up-feed">
+            {posts.map((p) => (
+              <div key={p.id} data-post={p.id} className="up-item">
+                <PostCard post={p} onLike={like} onMenu={setMenu} onOpenImage={setViewer} onComment={setCommenting} onShare={setSharing} />
+              </div>
+            ))}
+            {more && <div ref={endRef} className="up-end">{busyMore ? "Loading..." : ""}</div>}
           </div>
         </div>
       )}
@@ -136,7 +172,7 @@ export default function UserPosts({ userId }) {
           post={menu}
           onClose={() => setMenu(null)}
           onRemoved={(kind) => {
-            setOpenId(null);
+            if (kind === "block") setOpenId(null);
             setPosts((list) => list.filter((p) => (kind === "block" ? p.user_id !== menu.user_id : p.id !== menu.id)));
           }}
         />

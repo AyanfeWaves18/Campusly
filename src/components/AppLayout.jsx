@@ -43,6 +43,14 @@ export default function AppLayout({ children }) {
     const v = new URLSearchParams(location.search).get("post");
     return v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v) ? v : null;
   })();
+  const [openPost, setOpenPost] = useState(null);
+  // Take the post out of the address right away, so going back later doesn't open it again
+  useEffect(() => {
+    if (!linkedPost) return;
+    setOpenPost(linkedPost);
+    navigate(location.pathname, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedPost]);
   const toast = useToast();
   const [theme, setTheme] = useState(currentTheme());
   const [, setTick] = useState(0);
@@ -167,9 +175,7 @@ export default function AppLayout({ children }) {
         </nav>
 
         {showTour && <Tour onClose={() => setShowTour(false)} />}
-        {linkedPost && isLoggedIn() && (
-          <SharedPost key={linkedPost} id={linkedPost} bare onClose={() => navigate(location.pathname, { replace: true })} />
-        )}
+        {openPost && isLoggedIn() && <SharedPost key={openPost} id={openPost} bare onClose={() => setOpenPost(null)} />}
       </div>
     </UnreadProvider>
   );

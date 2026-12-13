@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import Avatar from "./Avatar.jsx";
 import { useToast } from "./Toast.jsx";
 import { getUser } from "../utils/storage.js";
+import { useBackClose } from "../lib/backClose.js";
+import { loadPhotoUrls } from "../lib/photos.js";
 import { reportReasons } from "../utils/options.js";
 import {
   addComment,
@@ -63,17 +65,17 @@ function CommentText({ c, onProfile }) {
 }
 
 /* One comment or reply */
-function Row({ c, reply, onLike, onReply, onMenu, onProfile }) {
+function Row({ c, reply, photo, onLike, onReply, onMenu, onProfile }) {
   const [a, b] = colorFor(c.user_id);
   return (
     <div className={`cm-item ${reply ? "is-reply" : ""}`}>
       <button
         className="cm-av"
-        style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}
+        style={photo ? undefined : { background: `linear-gradient(135deg, ${a}, ${b})` }}
         onClick={() => onProfile(c)}
         aria-label={`Open ${c.author_name}'s profile`}
       >
-        {c.author_name?.[0] || "?"}
+        {photo ? <img src={photo} alt="" /> : c.author_name?.[0] || "?"}
       </button>
       <div className="cm-body">
         <div className="cm-meta">
@@ -111,6 +113,7 @@ function Row({ c, reply, onLike, onReply, onMenu, onProfile }) {
 /* Report or delete one comment */
 function CommentMenu({ c, onClose, onDeleted }) {
   const toast = useToast();
+  useBackClose(onClose);
   const [step, setStep] = useState("menu");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -214,6 +217,8 @@ export default function Comments({ post, onClose, onCount }) {
   const [menu, setMenu] = useState(null);
   const [tags, setTags] = useState([]); // people tagged so far: { id, name }
   const [pick, setPick] = useState(null); // { token, results, busy } while typing @name
+  const [photos, setPhotos] = useState({}); // photo path -> viewing link
+  const asked = useRef(new Set());
   const boxRef = useRef(null);
   const pickReq = useRef(0);
 
@@ -234,11 +239,18 @@ export default function Comments({ post, onClose, onCount }) {
     load();
   }, [load]);
 
+  useBackClose(onClose);
+
+  // Profile photos of the people who commented
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && !menu && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, menu]);
+    const all = [...items, ...Object.values(replies).flatMap((r) => r.list || [])];
+    const need = [...new Set(all.map((x) => x.author_photo).filter((p) => p && !p.startsWith("data:") && !asked.current.has(p)))];
+    if (!need.length) return;
+    need.forEach((p) => asked.current.add(p));
+    loadPhotoUrls(need)
+      .then((map) => setPhotos((cur) => ({ ...cur, ...map })))
+      .catch(() => {});
+  }, [items, replies]);
 
   // Grow the box as you type
   useEffect(() => {
@@ -474,7 +486,7 @@ export default function Comments({ post, onClose, onCount }) {
                 const r = replies[c.id];
                 return (
                   <div key={c.id}>
-                    <Row c={c} {...rowProps} />
+                    <Row c={c} photo={photos[c.author_photo]} {...rowProps} />
                     {c.reply_count > 0 && (
                       <button className="cm-viewrep" onClick={() => openReplies(c.id)}>
                         {r?.open
@@ -486,7 +498,7 @@ export default function Comments({ post, onClose, onCount }) {
                       <div className="cm-replies">
                         {r.loading && <p className="cm-note small">Loading...</p>}
                         {(r.list || []).map((x) => (
-                          <Row key={x.id} c={x} reply {...rowProps} />
+                          <Row key={x.id} c={x} reply photo={photos[x.author_photo]} {...rowProps} />
                         ))}
                       </div>
                     )}

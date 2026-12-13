@@ -17,6 +17,7 @@ import {
 } from "../lib/posts.js";
 import Comments from "./Comments.jsx";
 import ShareSheet from "./ShareSheet.jsx";
+import { useBackClose } from "../lib/backClose.js";
 import { slowNotice } from "../lib/slow.js";
 import "./Modals.css";
 import "./Posts.css";
@@ -187,11 +188,7 @@ function VideoPlayer({ src }) {
 
 /* ---------- A photo, full screen ---------- */
 export function ImageViewer({ post, onClose }) {
-  useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useBackClose(onClose);
   return (
     <div className="iv" onClick={onClose} role="dialog" aria-modal="true" aria-label="Photo">
       <button className="iv-x" onClick={onClose} aria-label="Close photo">
@@ -275,6 +272,7 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare
 /* ---------- The ... menu: report, block or delete ---------- */
 export function PostMenu({ post, onClose, onRemoved }) {
   const toast = useToast();
+  useBackClose(onClose);
   const [step, setStep] = useState("menu");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -397,6 +395,7 @@ function Recorder({ onDone, onClose }) {
   const [recording, setRecording] = useState(false);
   const [secs, setSecs] = useState(0);
   const [err, setErr] = useState("");
+  useBackClose(() => (recording ? false : onClose()));
 
   const stopStream = () => streamRef.current?.getTracks().forEach((t) => t.stop());
 
@@ -511,6 +510,7 @@ function NewPost({ onClose, onPosted }) {
   const [caption, setCaption] = useState("");
   const [recording, setRecording] = useState(false);
   const [busy, setBusy] = useState(false);
+  useBackClose(() => (busy ? false : onClose()));
 
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
 

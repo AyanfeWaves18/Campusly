@@ -3,6 +3,7 @@ import Avatar from "./Avatar.jsx";
 import { useToast } from "./Toast.jsx";
 import { fetchConversations } from "../lib/chat.js";
 import { fetchPeopleByIds } from "../lib/people.js";
+import { useBackClose } from "../lib/backClose.js";
 import { sharePost } from "../lib/posts.js";
 import "./Share.css";
 
@@ -47,11 +48,7 @@ export default function ShareSheet({ post, onClose }) {
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useBackClose(onClose);
 
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();

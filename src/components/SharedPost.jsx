@@ -4,6 +4,7 @@ import { useToast } from "./Toast.jsx";
 import { ImageViewer, PostCard, PostMenu } from "./Posts.jsx";
 import Comments from "./Comments.jsx";
 import ShareSheet from "./ShareSheet.jsx";
+import { useBackClose } from "../lib/backClose.js";
 import { fetchPost, toggleLike } from "../lib/posts.js";
 import "./UserPosts.css";
 import "./Share.css";
@@ -64,6 +65,7 @@ export default function SharedPost({ id, bare = false, onClose }) {
     setOpen(false);
     if (bare) onClose?.();
   };
+  useBackClose(closeCard, open && !!post);
 
   if (bare && (failed || post === null || post === undefined)) return null;
   if (failed) return <span className="sp-gone">Couldn't load this post.</span>;
