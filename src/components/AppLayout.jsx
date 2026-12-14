@@ -12,6 +12,7 @@ import { supabase } from "../lib/supabase.js";
 import { syncUser } from "../lib/auth.js";
 import { fetchMyGoingEvents } from "../lib/events.js";
 import { startPresence } from "../lib/presence.js";
+import { useNotifCount } from "../lib/notifications.js";
 import { slowNotice, watchConnection } from "../lib/slow.js";
 import "./AppLayout.css";
 
@@ -19,6 +20,7 @@ const tabs = [
   { to: "/feed", icon: "ti-flame", label: "Feed" },
   { to: "/events", icon: "ti-calendar-event", label: "Events" },
   { to: "/matches", icon: "ti-heart", label: "Matches", badge: "likes" },
+  { to: "/notifications", icon: "ti-bell", label: "Notifications", short: "Alerts", badge: "notifs" },
   { to: "/messages", icon: "ti-message", label: "Messages", badge: "chats" },
   { to: "/profile", icon: "ti-user", label: "Profile" },
 ];
@@ -26,10 +28,12 @@ const tabs = [
 // Messages: every unread message, personal chats and groups together. Matches: people who liked you that you haven't liked back.
 function TabBadge({ kind }) {
   const { total, likedCount } = useUnread();
-  const n = kind === "chats" ? total : likedCount;
+  const notifs = useNotifCount();
+  const n = kind === "chats" ? total : kind === "notifs" ? notifs : likedCount;
   if (!n) return null;
+  const what = kind === "chats" ? "unread messages" : kind === "notifs" ? "new notifications" : "new likes";
   return (
-    <span className="tab-badge" aria-label={kind === "chats" ? `${n} unread messages` : `${n} new likes`}>
+    <span className="tab-badge" aria-label={`${n} ${what}`}>
       {n > 99 ? "99+" : n}
     </span>
   );
@@ -168,7 +172,7 @@ export default function AppLayout({ children }) {
           {tabs.map((t) => (
             <NavLink key={t.to} to={t.to} data-tour={t.label.toLowerCase()} className={({ isActive }) => (isActive ? "on" : "")}>
               <i className={`ti ${t.icon}`}></i>
-              {t.label}
+              {t.short || t.label}
               {t.badge && <TabBadge kind={t.badge} />}
             </NavLink>
           ))}

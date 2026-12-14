@@ -18,6 +18,7 @@ const ROWS = [
   ["messages", "Messages and voice notes"],
   ["compliments", "Anonymous compliments"],
   ["events", "Event invites"],
+  ["posts", "Likes, comments and tags on your posts"],
 ];
 
 function errorText(code) {
@@ -32,7 +33,7 @@ export default function NotifyCard() {
   const toast = useToast();
   const userId = getUser()?.id;
   const [status, setStatus] = useState("loading");
-  const [prefs, setPrefs] = useState({ likes: true, messages: true, compliments: true, events: true });
+  const [prefs, setPrefs] = useState({ likes: true, messages: true, compliments: true, events: true, posts: true });
   const [busy, setBusy] = useState(false);
 
   async function refresh() {
@@ -72,7 +73,7 @@ export default function NotifyCard() {
   }
 
   async function toggle(key) {
-    const next = !prefs[key];
+    const next = prefs[key] === false;
     setPrefs({ ...prefs, [key]: next });
     const res = await setPushPref(key, next);
     if (res.error) {
@@ -132,9 +133,9 @@ export default function NotifyCard() {
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={prefs[key]}
+                  aria-checked={prefs[key] !== false}
                   aria-label={label}
-                  className={`nt-switch ${prefs[key] ? "on" : ""}`}
+                  className={`nt-switch ${prefs[key] !== false ? "on" : ""}`}
                   onClick={() => toggle(key)}
                 ></button>
               </div>

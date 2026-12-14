@@ -10,6 +10,7 @@ import Suspended from "./pages/Suspended.jsx";
 import Feed from "./pages/Feed.jsx";
 import UserProfile from "./pages/UserProfile.jsx";
 import Matches from "./pages/Matches.jsx";
+import Notifications from "./pages/Notifications.jsx";
 import Messages from "./pages/Messages.jsx";
 import Chat from "./pages/Chat.jsx";
 import Group from "./pages/Group.jsx";
@@ -96,6 +97,7 @@ export default function App() {
         <Route path="/feed" element={<Feed />} />
         <Route path="/user/:id" element={<UserProfile />} />
         <Route path="/matches" element={<Matches />} />
+        <Route path="/notifications" element={<Notifications />} />
         <Route path="/messages" element={<Messages />} />
         <Route path="/chat/:id" element={<Chat />} />
         <Route path="/group/:id" element={<Group />} />
