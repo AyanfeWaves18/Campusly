@@ -160,6 +160,21 @@ function VideoPlayer({ src }) {
     }
   }
 
+  // Scrolled away? Stop it, so the sound doesn't carry on behind the next post
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const watcher = new IntersectionObserver(
+      ([entry]) => {
+        const v = ref.current;
+        if (entry.intersectionRatio < 0.3 && v && !v.paused && !document.fullscreenElement) v.pause();
+      },
+      { threshold: 0.3 }
+    );
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, []);
+
   useEffect(() => () => {
     clearTimeout(holdTimer.current);
     clearTimeout(stall.current);

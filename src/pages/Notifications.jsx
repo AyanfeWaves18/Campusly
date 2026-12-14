@@ -53,12 +53,20 @@ export default function Notifications() {
   const [photos, setPhotos] = useState({});
   const [openPost, setOpenPost] = useState(null);
   const asked = useRef(new Set());
+  const toastRef = useRef(toast); // keeps the loader steady even if toast changes
+  toastRef.current = toast;
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // quiet = refresh in place, without flashing the loading skeleton
+  const load = useCallback(async (quiet = false) => {
+    if (quiet) setRefreshing(true);
+    else setLoading(true);
     const res = await fetchNotifications(null, PAGE);
+    setRefreshing(false);
     if (res.error) {
-      setError(res.error);
+      if (quiet) toastRef.current(res.error, "err");
+      else setError(res.error);
       setLoading(false);
       return;
     }
@@ -76,6 +84,15 @@ export default function Notifications() {
 
   useEffect(() => {
     load();
+  }, [load]);
+
+  // Coming back to the app? Check for anything new
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === "visible") load(true);
+    };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
   }, [load]);
 
   // Profile photos of the people involved
@@ -107,7 +124,17 @@ export default function Notifications() {
     <AppLayout>
       <div className="in-wrap">
         <div className="in-card nf-card">
-          <h2>Notifications</h2>
+          <div className="nf-head">
+            <h2>Notifications</h2>
+            <button
+              className={`nf-refresh ${refreshing ? "spin" : ""}`}
+              onClick={() => load(true)}
+              disabled={refreshing || loading}
+              aria-label="Refresh notifications"
+            >
+              <i className="ti ti-refresh"></i>
+            </button>
+          </div>
 
           {loading ? (
             <div className="nf-skel">
@@ -121,7 +148,7 @@ export default function Notifications() {
           ) : error ? (
             <div className="nf-empty">
               <p>{error}</p>
-              <button className="in-btn" onClick={load}>Try again</button>
+              <button className="in-btn" onClick={() => load()}>Try again</button>
             </div>
           ) : items.length === 0 ? (
             <div className="nf-empty">
