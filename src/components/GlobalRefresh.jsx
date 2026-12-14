@@ -3,7 +3,7 @@ import { PullIndicator, usePullToRefresh } from "./PullToRefresh.jsx";
 import { useToast } from "./Toast.jsx";
 
 // Pages that get pull-to-refresh from here. The Feed and the Chat have their own.
-const PAGES = ["/matches", "/messages", "/events", "/profile", "/settings", "/admin", "/user/"];
+const PAGES = ["/matches", "/notifications", "/messages", "/events", "/profile", "/settings", "/admin", "/user/"];
 
 export default function GlobalRefresh({ onReload }) {
   const { pathname } = useLocation();
