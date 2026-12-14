@@ -7,6 +7,7 @@ import { ReportModal } from "../components/Modals.jsx";
 import { PullIndicator, usePullToRefresh } from "../components/PullToRefresh.jsx";
 import { MicIcon, RecorderBar, VoicePlayer, useRecorder } from "../components/VoiceBits.jsx";
 import { ReplyBar, ReplyQuote, previewOf, useSwipeReply } from "../components/Reply.jsx";
+import { EditBar, useMessageActions, withinEditTime } from "../components/MessageActions.jsx";
 import DayDivider, { sameDay } from "../components/DayDivider.jsx";
 import { clearDraft, getDraft, setDraft } from "../lib/drafts.js";
 import { loadChatCache, saveChatCache } from "../lib/chatCache.js";
@@ -21,12 +22,14 @@ import { loadVoiceUrls, sendVoiceNote } from "../lib/voice.js";
 import { fetchInvitesWith, respondToInvite, subscribeToInvites } from "../lib/invites.js";
 import { fetchPresence, startPresence, subscribeToPresence } from "../lib/presence.js";
 import {
+  editMessage,
   fetchChatState,
   fetchMessages,
   markRead,
   openTypingChannel,
   sendOrQueue,
   subscribeToChat,
+  subscribeToEdits,
   subscribeToOutbox,
   subscribeToReads,
   waitingMessages,
@@ -137,15 +140,43 @@ export default function Chat() {
   const [busyLike, setBusyLike] = useState(false);
   const [waiting, setWaiting] = useState(() => waitingMessages(id)); // messages waiting for internet
   const [replyTo, setReplyTo] = useState(null); // the message you are answering
+  const [editing, setEditing] = useState(null); // the message you are changing: { id, original }
+  const draftBeforeEdit = useRef("");
   const inputRef = useRef(null);
   const justSent = useRef(0);
   const swipe = useSwipeReply((m) => startReply(m));
+  const actions = useMessageActions({
+    onReply: (m) => startReply(m),
+    onEdit: (m) => startEdit(m),
+    onCopied: () => toast("Copied"),
+    canCopy: (m) => !!m.body && !m.audio_path && !m.invite_id && !sharedPostId(m.body),
+    canEdit: (m) =>
+      m.sender_id === me?.id && !!m.body && !m.audio_path && !m.invite_id && !sharedPostId(m.body) && withinEditTime(m.created_at),
+  });
+  // Swipe to reply, plus press and hold (phone) or right-click (computer) for the menu
+  function bindMessage(m, enabled) {
+    const a = swipe(m, enabled);
+    const b = actions(m, enabled);
+    const both = (name) => (e) => {
+      a[name]?.(e);
+      b[name]?.(e);
+    };
+    return {
+      ...a,
+      ...b,
+      onPointerDown: both("onPointerDown"),
+      onPointerMove: both("onPointerMove"),
+      onPointerUp: both("onPointerUp"),
+      onPointerCancel: both("onPointerCancel"),
+    };
+  }
 
   // Esc closes whatever is open first, then leaves the chat
   const escRef = useRef(null);
   escRef.current = () => {
     if (emojiOpen) setEmojiOpen(false);
     else if (menu) setMenu(false);
+    else if (editing) cancelEdit();
     else if (replyTo) setReplyTo(null);
     else if (recorder.active) return; // never lose a voice note by accident
     else navigate("/messages");
@@ -159,7 +190,51 @@ export default function Chat() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  function startEdit(m) {
+    if (!editing) draftBeforeEdit.current = text;
+    setReplyTo(null);
+    setEmojiOpen(false);
+    setEditing({ id: m.id, original: m.body });
+    setText(m.body);
+    setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }, 0);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setText(draftBeforeEdit.current || "");
+  }
+
+  async function saveEdit() {
+    const t = text.trim().replace(/\n{3,}/g, "\n\n");
+    if (!t) {
+      toast("A message can't be empty", "err");
+      return;
+    }
+    if (t === editing.original) {
+      cancelEdit();
+      return;
+    }
+    if (sending) return;
+    setSending(true);
+    const res = await editMessage(editing.id, t);
+    setSending(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    const row = res.message;
+    setMessages((list) => list.map((x) => (x.id === row.id ? { ...x, body: row.body, edited_at: row.edited_at } : x)));
+    setEditing(null);
+    setText(draftBeforeEdit.current || "");
+  }
+
   function startReply(m) {
+    if (editing) cancelEdit();
     setReplyTo({ id: m.id, name: m.sender_id === me?.id ? "yourself" : person?.name || "them", text: previewOf(m) });
     inputRef.current?.focus();
   }
@@ -308,6 +383,9 @@ export default function Chat() {
     const stopReads = subscribeToReads(id, (row) => {
       setMessages((list) => list.map((x) => (x.id === row.id ? { ...x, read_at: row.read_at } : x)));
     });
+    const stopEdits = subscribeToEdits(id, (row) => {
+      setMessages((list) => list.map((x) => (x.id === row.id ? { ...x, body: row.body, edited_at: row.edited_at } : x)));
+    });
     const stopInvites = subscribeToInvites(() => loadInvites());
     const typingChannel = openTypingChannel(id, (kind) => {
       clearTimeout(typingTimer.current);
@@ -325,6 +403,7 @@ export default function Chat() {
     return () => {
       stopMessages();
       stopReads();
+      stopEdits();
       stopInvites();
       typingChannel.close();
       typingRef.current = null;
@@ -419,6 +498,10 @@ export default function Chat() {
 
   async function send(e) {
     e?.preventDefault();
+    if (editing) {
+      saveEdit();
+      return;
+    }
     const t = text.trim().replace(/\n{3,}/g, "\n\n");
     if (!t) {
       toast("Type a message first", "err");
@@ -449,12 +532,13 @@ export default function Chat() {
 
   function onType(e) {
     setText(e.target.value);
+    if (editing) return; // changing an old message: nothing to save as a draft or announce
     setDraft(`chat:${id}`, e.target.value);
     if (canSend && e.target.value) typingRef.current?.send("typing");
   }
 
   async function startRecording() {
-    if (!canSend || sending) return;
+    if (!canSend || sending || editing) return;
     if (text.trim()) {
       send(); // there is a typed message, so this tap means send
       return;
@@ -657,7 +741,7 @@ export default function Chat() {
               <div
                 className={`ch-msg ${isMine ? "me" : "them"} ${canSend ? "sw" : ""}`}
                 id={`m-${m.id}`}
-                {...swipe(m, canSend)}
+                {...bindMessage(m, canSend)}
               >
                 {m.reply_to && <ReplyQuote quote={quoteOf(m.reply_to)} />}
                 {m.audio_path ? (
@@ -676,6 +760,7 @@ export default function Chat() {
                   <span className="ch-text">{m.body}</span>
                 )}
                 <span className="ch-meta">
+                  {m.edited_at && <em className="ch-edited">edited</em>}
                   {clock(m.created_at)}
                   {isMine && <Ticks seen={!!m.read_at} />}
                 </span>
@@ -727,13 +812,14 @@ export default function Chat() {
 
       <div className="ch-tools">
         {replyTo && canSend && <ReplyBar reply={replyTo} onCancel={() => setReplyTo(null)} />}
+        {editing && canSend && <EditBar text={editing.original} onCancel={cancelEdit} />}
         {emojiOpen && canSend && (
           <div className="ch-pop emo-pop">
             <EmojiPicker
               onPick={(e) => {
                 const next = (text + e).slice(0, MAX_TEXT);
                 setText(next);
-                setDraft(`chat:${id}`, next);
+                if (!editing) setDraft(`chat:${id}`, next);
               }}
             />
           </div>
@@ -767,7 +853,7 @@ export default function Chat() {
               onChange={onType}
               onKeyDown={onEnter}
             />
-            {text.trim() || !canSend ? (
+            {text.trim() || !canSend || editing ? (
               <button
                 key="send"
                 type="submit"

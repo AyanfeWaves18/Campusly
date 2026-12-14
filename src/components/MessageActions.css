@@ -1,0 +1,10 @@
+.rp-menu.touch button {
+  min-height: 46px;
+  padding: 0 18px;
+  font-size: 1rem;
+}
+.ch-edited {
+  margin-right: 4px;
+  font-style: normal;
+  opacity: 0.7;
+}

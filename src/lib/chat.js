@@ -9,6 +9,8 @@ const ERRORS = {
   slow_down: "You're sending messages too fast. Wait a moment and try again.",
   "invalid message": "Type a message first. Messages can be up to 500 characters.",
   "not allowed": "You can't message this person.",
+  too_old: "You can only edit a message for 15 minutes after you send it.",
+  not_editable: "This kind of message can't be edited.",
 };
 
 function friendly(error) {
@@ -37,6 +39,17 @@ export async function sendMessage(partnerId, text, replyId = null) {
   const { data, error } = await supabase.rpc("send_message", args);
   if (error) {
     return { error: friendly(error), code: (error.message || "").trim(), retry: !refused(error) };
+  }
+  return { message: Array.isArray(data) ? data[0] : data };
+}
+
+// Change the text of a message you sent (text only, within 15 minutes)
+export async function editMessage(messageId, text) {
+  const { data, error } = await supabase.rpc("edit_message", { p_id: messageId, p_body: text });
+  if (error) {
+    const code = (error.message || "").trim();
+    const known = ERRORS[code];
+    return { error: known || "We couldn't save your change. Check your connection and try again.", code };
   }
   return { message: Array.isArray(data) ? data[0] : data };
 }
@@ -170,7 +183,7 @@ export async function fetchMessages(partnerId) {
   if (!me) return { messages: [] };
   const { data, error } = await supabase
     .from("messages")
-    .select("id, sender_id, recipient_id, body, created_at, read_at, audio_path, audio_seconds, invite_id, reply_to")
+    .select("id, sender_id, recipient_id, body, created_at, read_at, audio_path, audio_seconds, invite_id, reply_to, edited_at")
     .or(
       `and(sender_id.eq.${me},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${me})`
     )
@@ -197,6 +210,25 @@ export function subscribeToChat(partnerId, onMessage) {
       { event: "INSERT", schema: "public", table: "messages", filter: `recipient_id=eq.${me}` },
       (payload) => {
         if (payload.new?.sender_id === partnerId) onMessage(payload.new);
+      }
+    )
+    .subscribe();
+  return () => {
+    supabase.removeChannel(channel);
+  };
+}
+
+// Calls onEdit when the other person changes a message they sent you
+export function subscribeToEdits(partnerId, onEdit) {
+  const me = getUser()?.id;
+  if (!me) return () => {};
+  const channel = supabase
+    .channel(`edits-${partnerId}-${Date.now()}`)
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "messages", filter: `recipient_id=eq.${me}` },
+      (payload) => {
+        if (payload.new?.sender_id === partnerId && payload.new?.edited_at) onEdit(payload.new);
       }
     )
     .subscribe();
