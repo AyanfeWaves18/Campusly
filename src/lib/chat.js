@@ -11,7 +11,12 @@ const ERRORS = {
   "not allowed": "You can't message this person.",
   too_old: "You can only edit a message for 15 minutes after you send it.",
   not_editable: "This kind of message can't be edited.",
+  invalid: "That photo or video can't be sent.",
 };
+
+export function chatError(error) {
+  return friendly(error);
+}
 
 function friendly(error) {
   const text = (error?.message || "").trim();
@@ -183,7 +188,7 @@ export async function fetchMessages(partnerId) {
   if (!me) return { messages: [] };
   const { data, error } = await supabase
     .from("messages")
-    .select("id, sender_id, recipient_id, body, created_at, read_at, audio_path, audio_seconds, invite_id, reply_to, edited_at")
+    .select("id, sender_id, recipient_id, body, created_at, read_at, audio_path, audio_seconds, invite_id, reply_to, edited_at, media_path, media_kind")
     .or(
       `and(sender_id.eq.${me},recipient_id.eq.${partnerId}),and(sender_id.eq.${partnerId},recipient_id.eq.${me})`
     )

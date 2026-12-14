@@ -8,6 +8,7 @@ import { PullIndicator, usePullToRefresh } from "../components/PullToRefresh.jsx
 import { MicIcon, RecorderBar, VoicePlayer, useRecorder } from "../components/VoiceBits.jsx";
 import { ReplyBar, ReplyQuote, previewOf, useSwipeReply } from "../components/Reply.jsx";
 import { EditBar, useMessageActions, withinEditTime } from "../components/MessageActions.jsx";
+import { MediaBubble, MediaPreview, MediaViewer } from "../components/ChatMedia.jsx";
 import DayDivider, { sameDay } from "../components/DayDivider.jsx";
 import { clearDraft, getDraft, setDraft } from "../lib/drafts.js";
 import { loadChatCache, saveChatCache } from "../lib/chatCache.js";
@@ -19,6 +20,7 @@ import { sharedPostId } from "../lib/posts.js";
 import SharedPost from "../components/SharedPost.jsx";
 import { likePerson } from "../lib/likes.js";
 import { loadVoiceUrls, sendVoiceNote } from "../lib/voice.js";
+import { loadMediaUrls, prepareChatFile, sendChatMedia } from "../lib/media.js";
 import { fetchInvitesWith, respondToInvite, subscribeToInvites } from "../lib/invites.js";
 import { fetchPresence, startPresence, subscribeToPresence } from "../lib/presence.js";
 import {
@@ -141,6 +143,11 @@ export default function Chat() {
   const [waiting, setWaiting] = useState(() => waitingMessages(id)); // messages waiting for internet
   const [replyTo, setReplyTo] = useState(null); // the message you are answering
   const [editing, setEditing] = useState(null); // the message you are changing: { id, original }
+  const [mediaUrls, setMediaUrls] = useState({}); // viewing links for photos and videos
+  const [picked, setPicked] = useState(null); // a photo or video chosen, not sent yet
+  const [sendingMedia, setSendingMedia] = useState(false);
+  const [viewing, setViewing] = useState(null); // a photo or video open full screen
+  const fileRef = useRef(null);
   const draftBeforeEdit = useRef("");
   const inputRef = useRef(null);
   const justSent = useRef(0);
@@ -149,9 +156,9 @@ export default function Chat() {
     onReply: (m) => startReply(m),
     onEdit: (m) => startEdit(m),
     onCopied: () => toast("Copied"),
-    canCopy: (m) => !!m.body && !m.audio_path && !m.invite_id && !sharedPostId(m.body),
+    canCopy: (m) => !!m.body && !m.audio_path && !m.media_path && !m.invite_id && !sharedPostId(m.body),
     canEdit: (m) =>
-      m.sender_id === me?.id && !!m.body && !m.audio_path && !m.invite_id && !sharedPostId(m.body) && withinEditTime(m.created_at),
+      m.sender_id === me?.id && !!m.body && !m.audio_path && !m.media_path && !m.invite_id && !sharedPostId(m.body) && withinEditTime(m.created_at),
   });
   // Swipe to reply, plus press and hold (phone) or right-click (computer) for the menu
   function bindMessage(m, enabled) {
@@ -437,6 +444,20 @@ export default function Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages]);
 
+  // ...and viewing links for photos and videos
+  useEffect(() => {
+    const paths = messages.map((m) => m.media_path).filter((p) => p && !mediaUrls[p]);
+    if (!paths.length) return;
+    let cancelled = false;
+    loadMediaUrls(paths).then((map) => {
+      if (!cancelled) setMediaUrls((v) => ({ ...v, ...map }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, invites, peer, sendingVoice, waiting]);
@@ -548,6 +569,37 @@ export default function Chat() {
     setReplyTo(null);
     const res = await recorder.start();
     if (res.error) toast(res.error, "err");
+  }
+
+  // Pick a photo or video, look at it, then send
+  async function onPickFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !canSend) return;
+    const res = await prepareChatFile(file);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    setEmojiOpen(false);
+    setPicked(res);
+  }
+
+  async function sendPicked() {
+    if (!picked || sendingMedia) return;
+    setSendingMedia(true);
+    const res = await sendChatMedia(id, picked.file, picked.kind, replyTo?.id || null);
+    setSendingMedia(false);
+    if (res.error) {
+      toast(res.error, "err");
+      refreshState();
+      return;
+    }
+    setPicked(null);
+    setReplyTo(null);
+    addSent(res.message);
+    justSent.current = Date.now();
+    refreshState();
   }
 
   async function sendRecording() {
@@ -739,12 +791,14 @@ export default function Chat() {
             <div key={m.id} style={{ display: "contents" }}>
                             {newDay && <DayDivider ts={m.created_at} />}
               <div
-                className={`ch-msg ${isMine ? "me" : "them"} ${canSend ? "sw" : ""}`}
+                className={`ch-msg ${isMine ? "me" : "them"} ${canSend ? "sw" : ""} ${m.media_path ? "has-media" : ""}`}
                 id={`m-${m.id}`}
                 {...bindMessage(m, canSend)}
               >
                 {m.reply_to && <ReplyQuote quote={quoteOf(m.reply_to)} />}
-                {m.audio_path ? (
+                {m.media_path ? (
+                  <MediaBubble kind={m.media_kind} url={mediaUrls[m.media_path]} onOpen={setViewing} />
+                ) : m.audio_path ? (
                   <VoicePlayer url={voiceUrls[m.audio_path]} seconds={m.audio_seconds} />
                 ) : isInviteCard ? (
                   <InviteCard
@@ -843,6 +897,22 @@ export default function Chat() {
             >
               <SmileIcon size={20} />
             </button>
+            <button
+              type="button"
+              className="ch-ico"
+              aria-label="Send a photo or video"
+              disabled={!canSend || !!editing}
+              onClick={() => fileRef.current?.click()}
+            >
+              <i className="ti ti-photo" style={{ fontSize: 22 }}></i>
+            </button>
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*,video/*"
+              hidden
+              onChange={onPickFile}
+            />
             <textarea
               ref={inputRef}
               rows={1}
@@ -872,6 +942,9 @@ export default function Chat() {
           </form>
         )}
       </div>
+
+      {picked && <MediaPreview picked={picked} busy={sendingMedia} onSend={sendPicked} onCancel={() => setPicked(null)} />}
+      {viewing && <MediaViewer item={viewing} onClose={() => setViewing(null)} />}
 
       {menu && (
         <ReportModal

@@ -1,0 +1,129 @@
+.cm-box {
+  position: relative;
+  display: block;
+  width: min(240px, 64vw);
+  max-height: 300px;
+  padding: 0;
+  overflow: hidden;
+  border: none;
+  border-radius: 12px;
+  background: #000;
+  cursor: pointer;
+}
+.cm-box img,
+.cm-box video {
+  display: block;
+  width: 100%;
+  max-height: 300px;
+  object-fit: cover;
+}
+.cm-box.loading {
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--chip, #2a2736);
+  color: var(--muted, #9a97a8);
+  font-size: 1.8rem;
+  cursor: default;
+}
+.cm-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cm-play i {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 1.6rem;
+}
+.cm-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.94);
+}
+.cm-viewer img,
+.cm-viewer video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.cm-x {
+  position: absolute;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  right: 12px;
+  z-index: 2;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+.cm-x:disabled {
+  opacity: 0.4;
+}
+.cm-preview {
+  flex-direction: column;
+  align-items: stretch;
+}
+.cm-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 12px 8px;
+}
+.cm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+}
+.cm-len {
+  color: #fff;
+  font-size: 0.9rem;
+}
+.cm-send {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 0 22px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #7c4dff, #ff3d81);
+  color: #fff;
+  font-family: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.cm-send:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.ch-msg.has-media {
+  padding: 4px;
+}
+.ch-msg.has-media .ch-meta {
+  padding: 0 6px 2px;
+}
