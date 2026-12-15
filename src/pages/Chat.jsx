@@ -6,7 +6,7 @@ import { BackIcon, SendIcon, SmileIcon } from "../components/Icons.jsx";
 import { ReportModal } from "../components/Modals.jsx";
 import { PullIndicator, usePullToRefresh } from "../components/PullToRefresh.jsx";
 import { MicIcon, RecorderBar, VoicePlayer, useRecorder } from "../components/VoiceBits.jsx";
-import { ReplyBar, ReplyQuote, previewOf, useSwipeReply } from "../components/Reply.jsx";
+import { ReplyBar, ReplyQuote, previewOf } from "../components/Reply.jsx";
 import { EditBar, useMessageActions, withinEditTime } from "../components/MessageActions.jsx";
 import { MediaBubble, MediaPreview, MediaViewer } from "../components/ChatMedia.jsx";
 import DayDivider, { sameDay } from "../components/DayDivider.jsx";
@@ -151,7 +151,6 @@ export default function Chat() {
   const draftBeforeEdit = useRef("");
   const inputRef = useRef(null);
   const justSent = useRef(0);
-  const swipe = useSwipeReply((m) => startReply(m));
   const actions = useMessageActions({
     onReply: (m) => startReply(m),
     onEdit: (m) => startEdit(m),
@@ -160,23 +159,8 @@ export default function Chat() {
     canEdit: (m) =>
       m.sender_id === me?.id && !!m.body && !m.audio_path && !m.media_path && !m.invite_id && !sharedPostId(m.body) && withinEditTime(m.created_at),
   });
-  // Swipe to reply, plus press and hold (phone) or right-click (computer) for the menu
-  function bindMessage(m, enabled) {
-    const a = swipe(m, enabled);
-    const b = actions(m, enabled);
-    const both = (name) => (e) => {
-      a[name]?.(e);
-      b[name]?.(e);
-    };
-    return {
-      ...a,
-      ...b,
-      onPointerDown: both("onPointerDown"),
-      onPointerMove: both("onPointerMove"),
-      onPointerUp: both("onPointerUp"),
-      onPointerCancel: both("onPointerCancel"),
-    };
-  }
+  // Swipe to reply, press and hold (phone) or right-click (computer) for the menu
+  const bindMessage = actions;
 
   // Esc closes whatever is open first, then leaves the chat
   const escRef = useRef(null);

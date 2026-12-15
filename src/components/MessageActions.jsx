@@ -1,9 +1,31 @@
 import { useCallback, useRef } from "react";
 import "./MessageActions.css";
 
-// Press and hold a message on a phone, or right-click it on a computer, to get Reply, Copy and Edit.
+// Swipe a message to the right to reply. Press and hold it on a phone, or right-click it on a computer,
+// to get Reply, Copy and Edit. Works on text, photos, videos and voice notes, yours and theirs.
 const HOLD_MS = 450; // how long a finger has to stay down
 const MOVE = 10; // moving further than this means scrolling, not holding
+const TRIGGER = 40; // how far a swipe must go before letting go counts as a reply
+const MAX = 80;
+// Things inside a message that must keep working on their own (typing, sliders, links, audio bars)
+const OWN_TOUCH = "a, input, textarea, audio, select, [role=slider]";
+
+function paint(el, dx, ready) {
+  el.style.transition = "none";
+  el.style.transform = dx ? `translateX(${dx}px)` : "";
+  el.style.setProperty("--sw", `${dx}px`);
+  el.classList.toggle("sw-ready", ready);
+}
+
+function release(el) {
+  el.classList.remove("sw-drag", "sw-ready");
+  el.style.transition = "transform 0.18s ease";
+  el.style.transform = "";
+  el.style.setProperty("--sw", "0px");
+  setTimeout(() => {
+    el.style.transition = "";
+  }, 220);
+}
 
 const NO_SELECT = { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" };
 const hasMouse = () => !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
@@ -102,6 +124,8 @@ export function useMessageActions(handlers) {
   const h = useRef(handlers);
   h.current = handlers;
   const hold = useRef(null);
+  const swipe = useRef(null);
+  const menuAt = useRef(0); // when the hold menu last opened, so the lift of the finger isn't read as a tap
 
   const cancel = () => {
     if (hold.current) clearTimeout(hold.current.timer);
@@ -129,6 +153,10 @@ export function useMessageActions(handlers) {
       style: hasMouse() ? undefined : NO_SELECT,
       onContextMenu(e) {
         if (e.target.closest && e.target.closest("a, input, textarea, audio")) return;
+        if (Date.now() - menuAt.current < 600) {
+          e.preventDefault();
+          return;
+        }
         const ptr = e.nativeEvent?.pointerType;
         // Phone: the press-and-hold below opens our menu, so keep the phone's own one away
         if (ptr === "touch" || ptr === "pen" || !hasMouse()) {
@@ -141,20 +169,31 @@ export function useMessageActions(handlers) {
         const items = itemsFor(m);
         if (items.length) showMenu(e.clientX, e.clientY, items, false);
       },
+      // A tap that ends a press-and-hold or a swipe must not also press a button inside the message
+      onClickCapture(e) {
+        if (Date.now() - menuAt.current < 600 || swipe.current?.done) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
       onPointerDown(e) {
-        if (e.pointerType === "mouse") return;
-        if (e.target.closest && e.target.closest("button, a, input, textarea, audio, [role=slider], .rp-quote")) return;
+        if (e.pointerType === "mouse" && e.button !== 0) return;
+        if (e.target.closest && e.target.closest(OWN_TOUCH)) return;
         cancel();
         const x = e.clientX;
         const y = e.clientY;
+        swipe.current = { el: e.currentTarget, m, x, y, pid: e.pointerId, locked: false, eff: 0, hit: false, done: false };
+        if (e.pointerType === "mouse") return; // a mouse right-clicks instead of holding
         hold.current = {
           x,
           y,
           pid: e.pointerId,
           timer: setTimeout(() => {
             hold.current = null;
+            swipe.current = null;
             const items = itemsFor(m);
             if (!items.length) return;
+            menuAt.current = Date.now();
             navigator.vibrate?.(15);
             window.getSelection?.()?.removeAllRanges();
             showMenu(x, y, items, true);
@@ -162,12 +201,60 @@ export function useMessageActions(handlers) {
         };
       },
       onPointerMove(e) {
-        const s = hold.current;
+        const h = hold.current;
+        if (h && h.pid === e.pointerId) {
+          if (Math.abs(e.clientX - h.x) > MOVE || Math.abs(e.clientY - h.y) > MOVE) cancel();
+        }
+        const s = swipe.current;
         if (!s || s.pid !== e.pointerId) return;
-        if (Math.abs(e.clientX - s.x) > MOVE || Math.abs(e.clientY - s.y) > MOVE) cancel();
+        const dx = e.clientX - s.x;
+        const dy = e.clientY - s.y;
+        if (!s.locked) {
+          if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+          // Only a clear sideways move to the right starts a swipe. Anything else is scrolling.
+          if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+            s.locked = true;
+            cancel();
+            try {
+              s.el.setPointerCapture(e.pointerId);
+            } catch {
+              /* not every browser allows it */
+            }
+            s.el.classList.add("sw-drag");
+            window.getSelection?.()?.removeAllRanges();
+          } else {
+            swipe.current = null;
+            return;
+          }
+        }
+        s.eff = dx > 0 ? Math.min(MAX, dx * 0.7) : 0;
+        const ready = s.eff >= TRIGGER;
+        if (ready && !s.hit) navigator.vibrate?.(12);
+        s.hit = ready;
+        paint(s.el, s.eff, ready);
       },
-      onPointerUp: cancel,
-      onPointerCancel: cancel,
+      onPointerUp(e) {
+        cancel();
+        const s = swipe.current;
+        if (!s || s.pid !== e.pointerId) return;
+        if (!s.locked) {
+          swipe.current = null;
+          return;
+        }
+        release(s.el);
+        s.done = true;
+        setTimeout(() => {
+          if (swipe.current === s) swipe.current = null;
+        }, 400);
+        if (s.eff >= TRIGGER) h.current.onReply?.(s.m);
+      },
+      onPointerCancel(e) {
+        cancel();
+        const s = swipe.current;
+        if (!s || s.pid !== e.pointerId) return;
+        swipe.current = null;
+        if (s.locked) release(s.el);
+      },
     };
   }, []);
 }
