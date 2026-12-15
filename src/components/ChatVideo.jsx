@@ -128,7 +128,7 @@ export default function ChatVideo({ src, autoPlay = false }) {
   }, [autoPlay]);
 
   const pct = length ? Math.min(100, (now / length) * 100) : 0;
-  const showCenter = !playing || ended;
+  const showCenter = ui || !playing || ended; // shown with the controls, so it fades away while you watch
 
   return (
     <div
@@ -180,8 +180,13 @@ export default function ChatVideo({ src, autoPlay = false }) {
       </div>
 
       {showCenter && (
-        <button className="cv-big" type="button" onClick={toggle} aria-label={ended ? "Watch again" : "Play video"}>
-          <i className={`ti ${ended ? "ti-reload" : "ti-player-play-filled"}`}></i>
+        <button
+          className="cv-big"
+          type="button"
+          onClick={toggle}
+          aria-label={ended ? "Watch again" : playing ? "Pause video" : "Play video"}
+        >
+          <i className={`ti ${ended ? "ti-reload" : playing ? "ti-player-pause-filled" : "ti-player-play-filled"}`}></i>
         </button>
       )}
 

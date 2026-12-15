@@ -28,6 +28,18 @@ export function MediaBubble({ kind, url, onOpen }) {
   );
 }
 
+// A photo or video that is still uploading: shows what you picked, with a spinner on top
+export function PendingMedia({ kind, url }) {
+  return (
+    <div className="cm-box sending" aria-label={kind === "video" ? "Sending video" : "Sending photo"}>
+      {kind === "video" ? <video src={`${url}#t=0.1`} preload="metadata" playsInline muted /> : <img src={url} alt="" />}
+      <span className="cm-upload">
+        <i className="cm-spin"></i>
+      </span>
+    </div>
+  );
+}
+
 // Full screen. Esc on a computer and the back button on a phone close it.
 export function MediaViewer({ item, onClose }) {
   useBackClose(onClose);

@@ -33,19 +33,22 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: 76px;
-  height: 76px;
+  width: 68px;
+  height: 68px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgba(124, 77, 255, 0.92), rgba(255, 61, 129, 0.92));
+  background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 2.1rem;
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  font-size: 2rem;
   cursor: pointer;
-  transition: transform 0.15s ease;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.15s ease;
+}
+.cv.ui .cv-big {
+  opacity: 1;
 }
 .cv-big:active {
   transform: translate(-50%, -50%) scale(0.94);
@@ -108,7 +111,7 @@
 .cv-range::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 999px;
-  background: linear-gradient(to right, #ff3d81 var(--p, 0%), rgba(255, 255, 255, 0.3) var(--p, 0%));
+  background: linear-gradient(to right, #fff var(--p, 0%), rgba(255, 255, 255, 0.3) var(--p, 0%));
 }
 .cv-range::-moz-range-track {
   height: 4px;
@@ -118,7 +121,7 @@
 .cv-range::-moz-range-progress {
   height: 4px;
   border-radius: 999px;
-  background: #ff3d81;
+  background: #fff;
 }
 .cv-range::-webkit-slider-thumb {
   -webkit-appearance: none;

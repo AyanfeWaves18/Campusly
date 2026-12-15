@@ -8,7 +8,7 @@ import { PullIndicator, usePullToRefresh } from "../components/PullToRefresh.jsx
 import { MicIcon, RecorderBar, VoicePlayer, useRecorder } from "../components/VoiceBits.jsx";
 import { ReplyBar, ReplyQuote, previewOf } from "../components/Reply.jsx";
 import { EditBar, useMessageActions, withinEditTime } from "../components/MessageActions.jsx";
-import { MediaBubble, MediaPreview, MediaViewer } from "../components/ChatMedia.jsx";
+import { MediaBubble, MediaPreview, MediaViewer, PendingMedia } from "../components/ChatMedia.jsx";
 import DayDivider, { sameDay } from "../components/DayDivider.jsx";
 import { clearDraft, getDraft, setDraft } from "../lib/drafts.js";
 import { loadChatCache, saveChatCache } from "../lib/chatCache.js";
@@ -146,6 +146,7 @@ export default function Chat() {
   const [mediaUrls, setMediaUrls] = useState({}); // viewing links for photos and videos
   const [picked, setPicked] = useState(null); // a photo or video chosen, not sent yet
   const [sendingMedia, setSendingMedia] = useState(false);
+  const [pendingMedia, setPendingMedia] = useState(null); // a video on its way: { kind, url } shown in the chat
   const [viewing, setViewing] = useState(null); // a photo or video open full screen
   const fileRef = useRef(null);
   const draftBeforeEdit = useRef("");
@@ -462,7 +463,7 @@ export default function Chat() {
     const last = messages[messages.length - 1];
     if (stick.current || waiting.length || last?.sender_id === me?.id) toBottom(openedFor.current === id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, invites, peer, sendingVoice, waiting, status, id]);
+  }, [messages, invites, peer, sendingVoice, pendingMedia, waiting, status, id]);
 
   // A photo, card or quote that finishes loading pushes the bottom down: follow it
   useEffect(() => {
@@ -473,7 +474,7 @@ export default function Chat() {
     });
     Array.from(list.children).forEach((child) => ro.observe(child));
     return () => ro.disconnect();
-  }, [status, messages, invites, waiting, sendingVoice, peer]);
+  }, [status, messages, invites, waiting, sendingVoice, pendingMedia, peer]);
 
   // This screen has no tab bar, so it keeps you showing as online while you chat
   useEffect(() => startPresence(), []);
@@ -584,25 +585,31 @@ export default function Chat() {
     if (res.error) toast(res.error, "err");
   }
 
-  // Pick a photo or video, look at it, then send
+  // Pick a photo or video. A video goes straight out. A photo shows a preview first.
   async function onPickFile(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !canSend) return;
+    if (!file || !canSend || sendingMedia) return;
     const res = await prepareChatFile(file);
     if (res.error) {
       toast(res.error, "err");
       return;
     }
     setEmojiOpen(false);
-    setPicked(res);
+    if (res.kind === "video") sendMedia(res);
+    else setPicked(res);
   }
 
-  async function sendPicked() {
-    if (!picked || sendingMedia) return;
+  async function sendMedia(item) {
+    if (!item || sendingMedia) return;
     setSendingMedia(true);
-    const res = await sendChatMedia(id, picked.file, picked.kind, replyTo?.id || null);
+    // The video shows up in the chat right away, with a spinner until it has gone
+    const local = item.kind === "video" ? URL.createObjectURL(item.file) : null;
+    if (local) setPendingMedia({ kind: item.kind, url: local });
+    const res = await sendChatMedia(id, item.file, item.kind, replyTo?.id || null);
     setSendingMedia(false);
+    setPendingMedia(null);
+    if (local) setTimeout(() => URL.revokeObjectURL(local), 1000);
     if (res.error) {
       toast(res.error, "err");
       refreshState();
@@ -614,6 +621,8 @@ export default function Chat() {
     justSent.current = Date.now();
     refreshState();
   }
+
+  const sendPicked = () => sendMedia(picked);
 
   async function sendRecording() {
     const r = await recorder.finish();
@@ -856,6 +865,11 @@ export default function Chat() {
         ))}
 
         {sendingVoice && <div className="ch-msg me pending">Sending voice note...</div>}
+        {pendingMedia && (
+          <div className="ch-msg me has-media">
+            <PendingMedia kind={pendingMedia.kind} url={pendingMedia.url} />
+          </div>
+        )}
 
         {peer && (
           <div
@@ -921,7 +935,7 @@ export default function Chat() {
               type="button"
               className="ch-ico"
               aria-label="Send a photo or video"
-              disabled={!canSend || !!editing}
+              disabled={!canSend || !!editing || sendingMedia}
               onClick={() => fileRef.current?.click()}
             >
               <i className="ti ti-photo" style={{ fontSize: 22 }}></i>
