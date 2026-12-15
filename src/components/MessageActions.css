@@ -8,3 +8,10 @@
   font-style: normal;
   opacity: 0.7;
 }
+
+/* Swiping to the left (your own messages): the reply arrow shows on the right side */
+.ch-msg.sw.sw-left::before {
+  left: auto;
+  right: 0;
+  transform: translate(calc(var(--sw, 0px) - 4px), -50%);
+}

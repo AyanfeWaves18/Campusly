@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Avatar from "../components/Avatar.jsx";
 import EmojiPicker from "../components/EmojiPicker.jsx";
@@ -442,9 +442,38 @@ export default function Chat() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages]);
 
+  // The chat opens at the newest message, and stays there while pictures and cards finish loading
+  const stick = useRef(true); // true while you are reading the bottom of the chat
+  const openedFor = useRef(null);
+  const toBottom = (smooth) => {
+    const list = listRef.current;
+    if (!list) return;
+    if (smooth) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+    else list.scrollTop = list.scrollHeight;
+  };
+  useLayoutEffect(() => {
+    if (status !== "ok") return;
+    if (openedFor.current !== id && (messages.length || waiting.length)) {
+      openedFor.current = id;
+      stick.current = true;
+      toBottom(false); // jump straight there, no scrolling down from the top
+      return;
+    }
+    const last = messages[messages.length - 1];
+    if (stick.current || waiting.length || last?.sender_id === me?.id) toBottom(openedFor.current === id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, invites, peer, sendingVoice, waiting, status, id]);
+
+  // A photo, card or quote that finishes loading pushes the bottom down: follow it
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, invites, peer, sendingVoice, waiting]);
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return undefined;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) list.scrollTop = list.scrollHeight;
+    });
+    Array.from(list.children).forEach((child) => ro.observe(child));
+    return () => ro.disconnect();
+  }, [status, messages, invites, waiting, sendingVoice, peer]);
 
   // This screen has no tab bar, so it keeps you showing as online while you chat
   useEffect(() => startPresence(), []);
@@ -754,7 +783,14 @@ export default function Chat() {
 
       <PullIndicator pull={pull} refreshing={refreshing} top={64} />
 
-      <main className="ch-list" ref={listRef}>
+      <main
+        className="ch-list"
+        ref={listRef}
+        onScroll={() => {
+          const l = listRef.current;
+          if (l) stick.current = l.scrollHeight - l.scrollTop - l.clientHeight < 140;
+        }}
+      >
         {messages.length === 0 && waiting.length === 0 && chat.state !== "gone" && (
           <div className="ch-start">
             <p>

@@ -1,7 +1,7 @@
 import { useCallback, useRef } from "react";
 import "./MessageActions.css";
 
-// Swipe a message to the right to reply. Press and hold it on a phone, or right-click it on a computer,
+// Swipe a message sideways to reply (right on theirs, left on yours feels natural, but both work). Press and hold it on a phone, or right-click it on a computer,
 // to get Reply, Copy and Edit. Works on text, photos, videos and voice notes, yours and theirs.
 const HOLD_MS = 450; // how long a finger has to stay down
 const MOVE = 10; // moving further than this means scrolling, not holding
@@ -10,15 +10,17 @@ const MAX = 80;
 // Things inside a message that must keep working on their own (typing, sliders, links, audio bars)
 const OWN_TOUCH = "a, input, textarea, audio, select, [role=slider]";
 
-function paint(el, dx, ready) {
+// dx is how far it has moved (always positive); left says which way
+function paint(el, dx, ready, left) {
   el.style.transition = "none";
-  el.style.transform = dx ? `translateX(${dx}px)` : "";
+  el.style.transform = dx ? `translateX(${left ? -dx : dx}px)` : "";
   el.style.setProperty("--sw", `${dx}px`);
   el.classList.toggle("sw-ready", ready);
+  el.classList.toggle("sw-left", left);
 }
 
 function release(el) {
-  el.classList.remove("sw-drag", "sw-ready");
+  el.classList.remove("sw-drag", "sw-ready", "sw-left");
   el.style.transition = "transform 0.18s ease";
   el.style.transform = "";
   el.style.setProperty("--sw", "0px");
@@ -211,9 +213,10 @@ export function useMessageActions(handlers) {
         const dy = e.clientY - s.y;
         if (!s.locked) {
           if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-          // Only a clear sideways move to the right starts a swipe. Anything else is scrolling.
-          if (dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+          // Only a clear sideways move starts a swipe. Anything else is scrolling.
+          if (Math.abs(dx) > Math.abs(dy) * 1.5) {
             s.locked = true;
+            s.left = dx < 0;
             cancel();
             try {
               s.el.setPointerCapture(e.pointerId);
@@ -227,11 +230,11 @@ export function useMessageActions(handlers) {
             return;
           }
         }
-        s.eff = dx > 0 ? Math.min(MAX, dx * 0.7) : 0;
+        s.eff = Math.max(0, Math.min(MAX, (s.left ? -dx : dx) * 0.7));
         const ready = s.eff >= TRIGGER;
         if (ready && !s.hit) navigator.vibrate?.(12);
         s.hit = ready;
-        paint(s.el, s.eff, ready);
+        paint(s.el, s.eff, ready, s.left);
       },
       onPointerUp(e) {
         cancel();
