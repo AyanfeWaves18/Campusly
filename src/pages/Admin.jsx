@@ -25,6 +25,7 @@ import {
 import AdminInvites from "../components/AdminInvites.jsx";
 import AdminGroups from "../components/AdminGroups.jsx";
 import AdminSchools from "../components/AdminSchools.jsx";
+import AdminContent from "../components/AdminContent.jsx";
 import AdminPilot from "../components/AdminPilot.jsx";
 import "../components/Modals.css";
 import "./Inner.css";
@@ -77,6 +78,10 @@ const ACTIONS = {
           remove_group: "removed the group",
      dismiss_group_reports: "cleared the reports on the group",
      view_group: "opened the messages of the group",
+  remove_post: "removed a post by",
+  restore_post: "kept a reported post by",
+  remove_comment: "removed a comment by",
+  restore_comment: "kept a reported comment by",
 };
 
 /* One person: their details, photos, and the suspend button */
@@ -416,6 +421,7 @@ export default function Admin() {
           <button className={tab === "activity" ? "on" : ""} onClick={() => setTab("activity")}>Activity</button>
           <button className={tab === "invites" ? "on" : ""} onClick={() => setTab("invites")}>Invites</button>
           <button className={tab === "schools" ? "on" : ""} onClick={() => setTab("schools")}>Schools</button>
+          <button className={tab === "content" ? "on" : ""} onClick={() => setTab("content")}>Content</button>
         </div>
 
                 {tab === "overview" && <AdminPilot />}
@@ -619,6 +625,7 @@ export default function Admin() {
         {tab === "groups" && <AdminGroups onPerson={setPersonId} onChanged={load} />}
 
         {tab === "schools" && <AdminSchools />}
+        {tab === "content" && <AdminContent onPerson={setPersonId} />}
 
         {/* ACTIVITY */}
         {tab === "activity" &&
@@ -642,7 +649,7 @@ export default function Admin() {
                     <b>{a.detail}</b>
                   )}
                 </p>
-                {a.target_id && a.action !== "remove_photo" && a.detail && (
+                {a.target_id && !["remove_photo", "remove_post", "restore_post", "remove_comment", "restore_comment"].includes(a.action) && a.detail && (
                   <p className="ev-meta">Reason: {a.detail}</p>
                 )}
               </div>
