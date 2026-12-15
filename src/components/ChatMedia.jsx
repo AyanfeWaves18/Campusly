@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useBackClose } from "../lib/backClose.js";
+import ChatVideo from "./ChatVideo.jsx";
 import "./ChatMedia.css";
 
 const clock = (n) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, "0")}`;
@@ -36,7 +37,9 @@ export function MediaViewer({ item, onClose }) {
         <i className="ti ti-x"></i>
       </button>
       {item.kind === "video" ? (
-        <video src={item.url} controls autoPlay playsInline onClick={(e) => e.stopPropagation()} />
+        <div className="cm-player" onClick={(e) => e.stopPropagation()}>
+          <ChatVideo src={item.url} autoPlay />
+        </div>
       ) : (
         <img src={item.url} alt="Photo" onClick={(e) => e.stopPropagation()} />
       )}
@@ -66,7 +69,14 @@ export function MediaPreview({ picked, busy, onSend, onCancel }) {
         <i className="ti ti-x"></i>
       </button>
       <div className="cm-stage">
-        {url && (picked.kind === "video" ? <video src={url} controls playsInline /> : <img src={url} alt="Preview" />)}
+        {url &&
+          (picked.kind === "video" ? (
+            <div className="cm-player">
+              <ChatVideo src={`${url}#t=0.1`} />
+            </div>
+          ) : (
+            <img src={url} alt="Preview" />
+          ))}
       </div>
       <div className="cm-actions">
         {picked.kind === "video" && picked.seconds ? <span className="cm-len">{clock(picked.seconds)}</span> : <span></span>}
