@@ -14,7 +14,7 @@ import Posts from "../components/Posts.jsx";
 import { allDepartments, departmentsFor } from "../utils/departments.js";
 import { UNIVERSITIES } from "../utils/universities.js";
 import { fetchPeople, fetchMyOpen, setOtherCampuses } from "../lib/people.js";
-import { fetchMyLikes, likePerson, unlikePerson } from "../lib/likes.js";
+import { fetchMyLikes, saveLike } from "../lib/likes.js";
 import { syncPush } from "../lib/push.js";
 import "./Feed.css";
 
@@ -37,7 +37,6 @@ export default function Feed() {
 
   const [people, setPeople] = useState([]);
   const [likes, setLikes] = useState([]);
-  const [busyLike, setBusyLike] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [scope, setScope] = useState(() => load("feed_scope", "campus"));
@@ -95,9 +94,16 @@ export default function Feed() {
   useEffect(() => {
     (async () => {
       syncPush(me.id); // keeps this phone connected for notifications, if they are on
-      const open = await fetchMyOpen(me.id);
-      setOpen(open);
-      await loadPeople(true, scopeRef.current);
+      // On My campus the list doesn't depend on the visibility switch, so both are asked for at the
+      // same time and the page doesn't wait for two trips one after the other.
+      const openAsk = fetchMyOpen(me.id);
+      if (scopeRef.current === "campus") {
+        const [open] = await Promise.all([openAsk, loadPeople(true, "campus")]);
+        setOpen(open);
+      } else {
+        setOpen(await openAsk);
+        await loadPeople(true, scopeRef.current);
+      }
       if (!load("tour_done", false)) setTour(true);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -209,23 +215,22 @@ export default function Feed() {
     pickMode("");
   }
 
-  // Shows the change at once, then saves it. If saving fails, the change is undone.
+  // The heart and the message change the moment you tap. The like is saved in the background, in order
+  // for each person. If it can't be saved, the heart goes back to what the database has.
   async function toggleLike(p) {
-    if (busyLike) return;
     const wasLiked = likes.includes(p.id);
-    setBusyLike(p.id);
-    setLikes((l) => (wasLiked ? l.filter((x) => x !== p.id) : [...l, p.id]));
-    const res = wasLiked ? await unlikePerson(p.id) : await likePerson(p.id);
-    setBusyLike(null);
+    const nowLiked = !wasLiked;
+    const mark = (on) => setLikes((l) => (on ? (l.includes(p.id) ? l : [...l, p.id]) : l.filter((x) => x !== p.id)));
+    mark(nowLiked);
+    if (nowLiked) toast("Liked! You can send up to 3 free messages.");
+    const res = await saveLike(p.id, nowLiked, wasLiked);
+    if (res.superseded) return;
     if (res.error) {
-      setLikes((l) => (wasLiked ? [...l, p.id] : l.filter((x) => x !== p.id)));
+      mark(res.liked);
       toast(res.error, "err");
       return;
     }
-    if (!wasLiked) {
-      if (res.match) toast(`It's a match with ${p.name}!`, "match");
-      else toast("Liked! You can send up to 3 free messages.");
-    }
+    if (res.liked && res.match) toast(`It's a match with ${p.name}!`, "match");
   }
 
   const answered = (p) => Object.entries(p.prompts || {}).find(([, a]) => a);

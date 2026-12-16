@@ -141,6 +141,8 @@ export default function Chat() {
   const [menu, setMenu] = useState(false);
   const [busyLike, setBusyLike] = useState(false);
   const [waiting, setWaiting] = useState(() => waitingMessages(id)); // messages waiting for internet
+  const [optimistic, setOptimistic] = useState([]); // messages that are on screen already and on their way out
+  const sendChain = useRef(Promise.resolve()); // keeps quick messages going out in the order they were typed
   const [replyTo, setReplyTo] = useState(null); // the message you are answering
   const [editing, setEditing] = useState(null); // the message you are changing: { id, original }
   const [mediaUrls, setMediaUrls] = useState({}); // viewing links for photos and videos
@@ -461,9 +463,9 @@ export default function Chat() {
       return;
     }
     const last = messages[messages.length - 1];
-    if (stick.current || waiting.length || last?.sender_id === me?.id) toBottom(openedFor.current === id);
+    if (stick.current || waiting.length || optimistic.length || last?.sender_id === me?.id) toBottom(openedFor.current === id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, invites, peer, sendingVoice, pendingMedia, waiting, status, id]);
+  }, [messages, invites, peer, sendingVoice, pendingMedia, waiting, optimistic, status, id]);
 
   // A photo, card or quote that finishes loading pushes the bottom down: follow it
   useEffect(() => {
@@ -474,7 +476,7 @@ export default function Chat() {
     });
     Array.from(list.children).forEach((child) => ro.observe(child));
     return () => ro.disconnect();
-  }, [status, messages, invites, waiting, sendingVoice, pendingMedia, peer]);
+  }, [status, messages, invites, waiting, optimistic, sendingVoice, pendingMedia, peer]);
 
   // This screen has no tab bar, so it keeps you showing as online while you chat
   useEffect(() => startPresence(), []);
@@ -542,27 +544,36 @@ export default function Chat() {
       toast("Type a message first", "err");
       return;
     }
-    if (!canSend || sending) return;
-    setSending(true);
-    const res = await sendOrQueue(id, t, replyTo?.id || null);
-    if (!res.error) setReplyTo(null);
-    setSending(false);
-    if (res.error) {
-      toast(res.error, "err");
-      refreshState();
-      return;
-    }
-    if (res.queued) {
-      setWaiting(waitingMessages(id)); // no internet: it waits and goes out by itself
-    } else {
-      addSent(res.message);
-    }
+    if (!canSend) return;
+    // The message appears and the box clears straight away. The sending happens behind it.
+    const replyId = replyTo?.id || null;
+    const tmpId = `o${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+    setOptimistic((list) => [...list, { tmpId, text: t, replyId, ts: Date.now() }]);
     justSent.current = Date.now();
     setText("");
+    setReplyTo(null);
     clearDraft(`chat:${id}`);
     setEmojiOpen(false);
     typingRef.current?.send(false);
-    refreshState();
+
+    sendChain.current = sendChain.current.then(async () => {
+      const res = await sendOrQueue(id, t, replyId);
+      if (res.error) {
+        // It didn't go: take it off the screen and put the words back so nothing is lost
+        setOptimistic((list) => list.filter((x) => x.tmpId !== tmpId));
+        setText((cur) => cur || t);
+        toast(res.error, "err");
+        refreshState();
+        return;
+      }
+      if (res.queued) {
+        setWaiting(waitingMessages(id)); // no internet: it waits and goes out by itself
+      } else {
+        addSent(res.message);
+      }
+      setOptimistic((list) => list.filter((x) => x.tmpId !== tmpId));
+      refreshState();
+    });
   }
 
   function onType(e) {
@@ -603,22 +614,23 @@ export default function Chat() {
   async function sendMedia(item) {
     if (!item || sendingMedia) return;
     setSendingMedia(true);
-    // The video shows up in the chat right away, with a spinner until it has gone
-    const local = item.kind === "video" ? URL.createObjectURL(item.file) : null;
-    if (local) setPendingMedia({ kind: item.kind, url: local });
-    const res = await sendChatMedia(id, item.file, item.kind, replyTo?.id || null);
+    // It shows up in the chat right away, with a spinner until it has gone
+    const local = URL.createObjectURL(item.file);
+    setPendingMedia({ kind: item.kind, url: local });
+    setPicked(null);
+    const replyId = replyTo?.id || null;
+    setReplyTo(null);
+    justSent.current = Date.now();
+    const res = await sendChatMedia(id, item.file, item.kind, replyId);
     setSendingMedia(false);
     setPendingMedia(null);
-    if (local) setTimeout(() => URL.revokeObjectURL(local), 1000);
+    setTimeout(() => URL.revokeObjectURL(local), 1000);
     if (res.error) {
       toast(res.error, "err");
       refreshState();
       return;
     }
-    setPicked(null);
-    setReplyTo(null);
     addSent(res.message);
-    justSent.current = Date.now();
     refreshState();
   }
 
@@ -852,6 +864,14 @@ export default function Chat() {
             </div>
           );
         })}
+
+        {optimistic.map((w) => (
+          <div className="ch-msg me pending" key={w.tmpId}>
+            {w.replyId && <ReplyQuote quote={quoteOf(w.replyId)} />}
+            <span className="ch-text">{w.text}</span>
+            <span className="ch-meta">{clock(w.ts)}</span>
+          </div>
+        ))}
 
         {waiting.map((w) => (
           <div key={w.tmpId} style={{ display: "contents" }}>

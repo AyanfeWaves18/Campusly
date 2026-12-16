@@ -6,7 +6,7 @@ import UserPosts from "../components/UserPosts.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { load } from "../utils/storage.js";
 import { fetchPerson } from "../lib/people.js";
-import { fetchMyLikes, likePerson, unlikePerson } from "../lib/likes.js";
+import { fetchMyLikes, saveLike } from "../lib/likes.js";
 import "./Pages.css";
 
 const COLORS = [
@@ -29,7 +29,6 @@ export default function UserProfile() {
   const [status, setStatus] = useState("loading"); // loading | ok | missing
   const [photoIndex, setPhotoIndex] = useState(0);
   const [liked, setLiked] = useState(false);
-  const [likeBusy, setLikeBusy] = useState(false);
   const [report, setReport] = useState(false);
   const [compliment, setCompliment] = useState(false);
 
@@ -52,22 +51,19 @@ export default function UserProfile() {
     };
   }, [id]);
 
+  // Changes the heart at once and saves the like in the background, in order if you tap fast
   async function toggleLike() {
-    if (likeBusy) return;
     const was = liked;
-    setLikeBusy(true);
     setLiked(!was);
-    const res = was ? await unlikePerson(id) : await likePerson(id);
-    setLikeBusy(false);
+    if (!was) toast("Liked! You can send up to 3 free messages.");
+    const res = await saveLike(id, !was, was);
+    if (res.superseded) return;
     if (res.error) {
-      setLiked(was);
+      setLiked(res.liked);
       toast(res.error, "err");
       return;
     }
-    if (!was) {
-      if (res.match) toast(`It's a match with ${person.name}!`, "match");
-      else toast("Liked! You can send up to 3 free messages.");
-    }
+    if (res.liked && res.match) toast(`It's a match with ${person.name}!`, "match");
   }
 
   if (status === "loading") {
