@@ -21,6 +21,7 @@ import { MentionList, MentionText, useMentionInput } from "./Mentions.jsx";
 import { getUser } from "../utils/storage.js";
 import { useBackClose } from "../lib/backClose.js";
 import { slowNotice } from "../lib/slow.js";
+import { isOffline, useOnReconnect, useOnline } from "../lib/online.js";
 import "./Modals.css";
 import "./Posts.css";
 
@@ -748,6 +749,7 @@ function PeopleSearch() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const reqId = useRef(0);
+  const online = useOnline();
 
   useEffect(() => {
     const term = q.trim();
@@ -763,6 +765,7 @@ function PeopleSearch() {
       const id = ++reqId.current;
       const res = await searchPeople(term);
       if (id !== reqId.current) return;
+      if (res.error && isOffline()) return; // keeps saying "Searching..." and tries again when the connection is back
       setBusy(false);
       if (res.error) {
         setErr(res.error);
@@ -773,7 +776,7 @@ function PeopleSearch() {
       }
     }, 300);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, online]);
 
   return (
     <div className="ps-wrap">
@@ -846,6 +849,11 @@ export default function Posts({ refreshKey = 0 }) {
     if (id !== reqId.current) return;
     if (Date.now() - started > 5000) slowNotice(toastRef.current);
     if (res.error) {
+      // With no connection, the loading shapes (or the posts already on screen) stay until it's back
+      if (isOffline()) {
+        setLoadError("");
+        return;
+      }
       setLoadError(res.error);
     } else {
       setLoadError("");
@@ -858,6 +866,9 @@ export default function Posts({ refreshKey = 0 }) {
   useEffect(() => {
     load(refreshKey === 0);
   }, [load, refreshKey]);
+
+  // The connection came back: load what was waiting
+  useOnReconnect(() => load(posts.length === 0));
 
   async function loadMore() {
     if (busyMore || !posts.length) return;

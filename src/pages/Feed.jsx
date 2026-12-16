@@ -16,6 +16,7 @@ import { UNIVERSITIES } from "../utils/universities.js";
 import { fetchPeople, fetchMyOpen, setOtherCampuses } from "../lib/people.js";
 import { fetchMyLikes, saveLike } from "../lib/likes.js";
 import { syncPush } from "../lib/push.js";
+import { isOffline, useOnReconnect } from "../lib/online.js";
 import "./Feed.css";
 
 const COLORS = [
@@ -82,6 +83,12 @@ export default function Feed() {
     const [res, likesRes] = await Promise.all([fetchPeople(me.id, me.uni, s), fetchMyLikes()]);
     if (id !== reqId.current) return; // a newer load has started, so drop this one
     if (res.error) {
+      // With no connection there is nothing to be sorry about yet: whatever is on screen stays, or the
+      // loading shapes keep showing, and the page loads itself the moment the connection is back.
+      if (isOffline()) {
+        setLoadError("");
+        return;
+      }
       setLoadError(res.error);
     } else {
       setLoadError("");
@@ -99,9 +106,10 @@ export default function Feed() {
       const openAsk = fetchMyOpen(me.id);
       if (scopeRef.current === "campus") {
         const [open] = await Promise.all([openAsk, loadPeople(true, "campus")]);
-        setOpen(open);
+        if (!isOffline()) setOpen(open); // offline, keep the last known choice
       } else {
-        setOpen(await openAsk);
+        const open = await openAsk;
+        if (!isOffline()) setOpen(open);
         await loadPeople(true, scopeRef.current);
       }
       if (!load("tour_done", false)) setTour(true);
@@ -109,8 +117,19 @@ export default function Feed() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The connection came back: load what was waiting
+  useOnReconnect(async () => {
+    const open = await fetchMyOpen(me.id);
+    if (!isOffline()) setOpen(open);
+    loadPeople(people.length === 0);
+  });
+
   // Pull down at the top of the page to refresh
   async function refresh() {
+    if (isOffline()) {
+      toast("No connection right now. Feed will refresh when you're back online.");
+      return;
+    }
     await loadPeople(false);
     setBlocked(load("blocked", []));
     setSeed((s) => s + 1);

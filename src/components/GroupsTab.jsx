@@ -4,6 +4,7 @@ import Avatar from "./Avatar.jsx";
 import { useToast } from "./Toast.jsx";
 import { createGroup, discoverGroups, fetchMyGroups, joinGroup } from "../lib/groups.js";
 import { draftPreview } from "../lib/drafts.js";
+import { isOffline, useOnReconnect, useOnline } from "../lib/online.js";
 import "./Modals.css";
 import "./Groups.css";
 import "./Drafts.css";
@@ -125,6 +126,7 @@ export default function GroupsTab() {
   const loadMine = useCallback(async (skeleton) => {
     if (skeleton) setLoading(true);
     const res = await fetchMyGroups();
+    if (res.error && isOffline()) return; // keep the loading shapes (or the list on screen) until the connection is back
     if (res.error) setError(res.error);
     else {
       setError("");
@@ -142,8 +144,12 @@ export default function GroupsTab() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [loadMine]);
 
+  // The connection came back: load what was waiting
+  useOnReconnect(() => loadMine(false));
+
   // Search other groups as you type. A slow answer for old text never replaces a newer one.
   const reqId = useRef(0);
+  const online = useOnline();
   useEffect(() => {
     const id = ++reqId.current;
     setSearching(true);
@@ -151,13 +157,14 @@ export default function GroupsTab() {
       async () => {
         const res = await discoverGroups(q.trim());
         if (id !== reqId.current) return;
+        if (isOffline()) return; // an answer with no connection isn't real, so it keeps showing the loading shape
         setFound(res.groups || []);
         setSearching(false);
       },
       q ? 300 : 0
     );
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, online]);
 
   async function join(g) {
     if (joining) return;

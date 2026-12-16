@@ -12,6 +12,70 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+// The page that opens the app, kept under one name. Every address inside Campusly is this same page.
+const SHELL = "/__shell";
+const WAIT_MS = 4000; // a slow connection waits this long before the saved copy is used
+
+function withTimeout(req, ms) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("slow")), ms);
+    fetch(req).then(
+      (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+// Opening the app: the newest page when there is a connection, the saved one when there isn't
+async function openApp(req) {
+  const cache = await caches.open(CACHE);
+  const saved = await cache.match(SHELL);
+  // The very first visit has nothing saved yet, so it just waits for the network and saves the page
+  if (!saved) {
+    const res = await fetch(req);
+    if (res.ok && !res.redirected) cache.put(SHELL, res.clone());
+    return res;
+  }
+  if (!self.navigator.onLine) return saved;
+  try {
+    const res = await withTimeout(req, WAIT_MS);
+    if (res.ok && !res.redirected) cache.put(SHELL, res.clone());
+    return res;
+  } catch (err) {
+    return saved;
+  }
+}
+
+// The app's code files have a new name every time they change, so a saved copy is always right
+async function codeFile(req) {
+  const cache = await caches.open(CACHE);
+  const saved = await cache.match(req);
+  if (saved) return saved;
+  const res = await fetch(req);
+  if (res.ok) cache.put(req, res.clone());
+  return res;
+}
+
+// Icons and similar files: the newest when there is a connection, the saved one when there isn't
+async function otherFile(req) {
+  const cache = await caches.open(CACHE);
+  try {
+    const res = await fetch(req);
+    if (res.ok) cache.put(req, res.clone());
+    return res;
+  } catch (err) {
+    const saved = await cache.match(req);
+    if (saved) return saved;
+    throw err;
+  }
+}
+
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
@@ -20,18 +84,13 @@ self.addEventListener("fetch", (e) => {
   // Only our own files. Never Supabase, Google, photos, voice notes, or anything private.
   if (url.origin !== self.location.origin) return;
 
-  e.respondWith(
-    fetch(req)
-      .then((res) => {
-        const isShell = req.mode === "navigate" || /\.(js|css|png|svg|ico|woff2?|json)$/.test(url.pathname);
-        if (res.ok && isShell) {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req).then((r) => r || caches.match("/")))
-  );
+  if (req.mode === "navigate") {
+    e.respondWith(openApp(req));
+  } else if (url.pathname.startsWith("/assets/")) {
+    e.respondWith(codeFile(req));
+  } else if (/\.(js|css|png|svg|ico|woff2?|json|webp|jpg|jpeg)$/.test(url.pathname)) {
+    e.respondWith(otherFile(req));
+  }
 });
 
 // A notification arrives from the server
@@ -64,7 +123,10 @@ self.addEventListener("notificationclick", (e) => {
   const raw = e.notification.data && e.notification.data.url;
   // Only pages inside Campusly, never another website
   const path = typeof raw === "string" && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/feed";
-  const target = new URL(path, self.location.origin).href;
+  // ?from=push tells the app this is a notification tap, so it doesn't send you to Feed instead
+  const link = new URL(path, self.location.origin);
+  link.searchParams.set("from", "push");
+  const target = link.href;
 
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (wins) => {

@@ -9,6 +9,7 @@ import DayDivider, { sameDay } from "../components/DayDivider.jsx";
 import { clearDraft, getDraft, setDraft } from "../lib/drafts.js";
 import { getUser, isLoggedIn, load } from "../utils/storage.js";
 import { startPresence } from "../lib/presence.js";
+import { isOffline, useOnReconnect } from "../lib/online.js";
 import {
   fetchGroupInfo,
   fetchGroupMessages,
@@ -47,6 +48,7 @@ export default function Group() {
   const [sending, setSending] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [typers, setTypers] = useState([]); // who is typing right now
+  const [tick, setTick] = useState(0); // goes up when the connection comes back, to ask again
 
   const [replyTo, setReplyTo] = useState(null); // the message you are answering
 
@@ -102,6 +104,7 @@ export default function Group() {
     (async () => {
       const [g, m] = await Promise.all([fetchGroupInfo(id), fetchGroupMessages(id)]);
       if (cancelled) return;
+      if (g.error && isOffline()) return; // stay on "Loading..." until the connection is back
       if (g.error || !g.group) {
         setStatus("missing");
         return;
@@ -114,7 +117,17 @@ export default function Group() {
     return () => {
       cancelled = true;
     };
-  }, [id, navigate]);
+  }, [id, navigate, tick]);
+
+  // The connection came back: a group still waiting loads now, an open one catches up on what it missed
+  useOnReconnect(() => {
+    if (status === "loading") {
+      setTick((t) => t + 1);
+    } else if (status === "ok") {
+      loadMessages();
+      loadInfo();
+    }
+  });
 
   // Live: new messages from anyone in the group
   useEffect(() => {

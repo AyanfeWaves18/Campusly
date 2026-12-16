@@ -7,6 +7,7 @@ import { useUnread } from "../components/Unread.jsx";
 import { fetchLikedMe, fetchMyLikes, fetchMyMatchIds, likePerson } from "../lib/likes.js";
 import { passPerson } from "../lib/chat.js";
 import { fetchPeopleByIds } from "../lib/people.js";
+import { isOffline, useOnReconnect } from "../lib/online.js";
 import "./Pages.css";
 
 const COLORS = [
@@ -40,6 +41,7 @@ function MatchesBody() {
       fetchLikedMe(),
     ]);
     if (matchRes.error || likedRes.error) {
+      if (isOffline()) return; // keep the loading shapes (or what is on screen) until the connection is back
       setError(matchRes.error || likedRes.error);
       setLoading(false);
       return;
@@ -47,6 +49,7 @@ function MatchesBody() {
     const ids = [...new Set([...matchRes.ids, ...likedRes.rows.map((r) => r.person_id)])];
     const res = await fetchPeopleByIds(ids);
     if (res.error) {
+      if (isOffline()) return;
       setError(res.error);
       setLoading(false);
       return;
@@ -66,6 +69,9 @@ function MatchesBody() {
   useEffect(() => {
     load(true);
   }, [load]);
+
+  // The connection came back: load what was waiting
+  useOnReconnect(() => load(false));
 
   async function likeBack(r) {
     setBusy(r.person_id);

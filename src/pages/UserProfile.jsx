@@ -7,6 +7,7 @@ import { useToast } from "../components/Toast.jsx";
 import { load } from "../utils/storage.js";
 import { fetchPerson } from "../lib/people.js";
 import { fetchMyLikes, saveLike } from "../lib/likes.js";
+import { isOffline, useOnReconnect } from "../lib/online.js";
 import "./Pages.css";
 
 const COLORS = [
@@ -31,12 +32,14 @@ export default function UserProfile() {
   const [liked, setLiked] = useState(false);
   const [report, setReport] = useState(false);
   const [compliment, setCompliment] = useState(false);
+  const [tick, setTick] = useState(0); // goes up when the connection comes back, to ask again
 
   useEffect(() => {
     let cancelled = false;
     setStatus("loading");
     Promise.all([fetchPerson(id), fetchMyLikes()]).then(([res, likesRes]) => {
       if (cancelled) return;
+      if (res.error && isOffline()) return; // stay on the loading shapes until the connection is back
       if (res.error || load("blocked", []).includes(id)) {
         setStatus("missing");
       } else {
@@ -49,7 +52,12 @@ export default function UserProfile() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, tick]);
+
+  // The connection came back while this profile was still waiting: ask again
+  useOnReconnect(() => {
+    if (status === "loading") setTick((t) => t + 1);
+  });
 
   // Changes the heart at once and saves the like in the background, in order if you tap fast
   async function toggleLike() {

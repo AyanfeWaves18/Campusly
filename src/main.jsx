@@ -5,10 +5,12 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App.jsx";
 import { ToastProvider } from "./components/Toast.jsx";
 import { applyTheme } from "./utils/storage.js";
+import { openOnFeed } from "./utils/coldStart.js";
 import "@tabler/icons-webfont/dist/tabler-icons.min.css";
 import "./index.css";
 
 applyTheme();
+openOnFeed();
 
 createRoot(document.getElementById("root")).render(
   <StrictMode>

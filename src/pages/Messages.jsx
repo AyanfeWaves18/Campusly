@@ -14,6 +14,7 @@ import { fetchGonePartners } from "../lib/gone.js";
 import { fetchMyGroups, subscribeToGroupsActivity } from "../lib/groups.js";
 import GroupsTab from "../components/GroupsTab.jsx";
 import { draftPreview } from "../lib/drafts.js";
+import { isOffline, useOnReconnect } from "../lib/online.js";
 import "../components/Drafts.css";
 import "../components/Modals.css";
 import "./Pages.css";
@@ -154,6 +155,7 @@ function MessagesBody() {
     if (showSkeleton) setLoading(true);
     const fail = (msg) => {
       if (haveList.current) setOffline(true);
+      else if (isOffline()) return; // nothing saved to show yet: the loading shapes stay until the connection is back
       else setError(msg);
       setLoading(false);
     };
@@ -192,6 +194,7 @@ function MessagesBody() {
 
   const loadCompliments = useCallback(async () => {
     const res = await fetchMyCompliments();
+    if (res.error && isOffline()) return; // keep the loading shape until the connection is back
     if (!res.error) {
       setCompliments(res.rows);
       setNewIds(res.rows.filter((c) => !c.seen).map((c) => c.id));
@@ -206,6 +209,12 @@ function MessagesBody() {
     const stop = subscribeToInbox(() => load(false));
     return stop;
   }, [load, loadCompliments]);
+
+  // The connection came back: load what was waiting
+  useOnReconnect(() => {
+    load(false);
+    loadCompliments();
+  });
 
   // Opening the Compliments tab marks them as seen. The "New" tags stay until you leave the page.
   useEffect(() => {

@@ -12,6 +12,7 @@ import { fetchEvents, fetchGoingIds, setGoing as saveGoing } from "../lib/events
 import { fetchMyMatchIds } from "../lib/likes.js";
 import { fetchPeopleByIds } from "../lib/people.js";
 import { sendEventInvite } from "../lib/invites.js";
+import { isOffline, useOnReconnect } from "../lib/online.js";
 import "../components/Modals.css";
 import "./Pages.css";
 
@@ -43,6 +44,7 @@ export default function Events() {
 
   const load_ = useCallback(async () => {
     const [e, g] = await Promise.all([fetchEvents(me.uni), fetchGoingIds()]);
+    if (e.error && isOffline()) return; // keep the loading shapes (or the events on screen) until the connection is back
     if (e.error) {
       setError(e.error);
     } else {
@@ -56,6 +58,9 @@ export default function Events() {
   useEffect(() => {
     load_();
   }, [load_]);
+
+  // The connection came back: load what was waiting
+  useOnReconnect(() => load_());
 
   const shown = useMemo(
     () => events.filter((e) => type === "All" || e.type === type),

@@ -21,6 +21,7 @@ import {
   lookingForOptions,
 } from "../utils/options.js";
 import { saveProfileToCloud } from "../lib/profile.js";
+import { isOffline, useOnReconnect, useOnline } from "../lib/online.js";
 import { addPhoto, loadPhotoUrls, removePhoto as removePhotoFromCloud, MAX_PHOTOS } from "../lib/photos.js";
 import "./Inner.css";
 
@@ -44,11 +45,24 @@ export default function Profile() {
 
   const { pct, items } = completeness(user);
   const [myEvents, setMyEvents] = useState([]);
+  const [eventsReady, setEventsReady] = useState(false);
   const [withNames, setWithNames] = useState({});
+  const online = useOnline();
+  // With no connection, "Nothing yet" would be wrong, so the list stays on "Loading" until it can be asked
+  function loadGoing() {
+    fetchMyGoingEvents().then((res) => {
+      if (isOffline()) return;
+      setMyEvents(res.events || []);
+      setEventsReady(true);
+    });
+    fetchCompanions().then((res) => {
+      if (!isOffline()) setWithNames(res.map || {});
+    });
+  }
   useEffect(() => {
-    fetchMyGoingEvents().then((res) => setMyEvents(res.events));
-    fetchCompanions().then((res) => setWithNames(res.map));
+    loadGoing();
   }, []);
+  useOnReconnect(loadGoing);
 
   // The photo bucket is private, so ask for temporary viewing links
   useEffect(() => {
@@ -60,7 +74,7 @@ export default function Profile() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paths.join("|")]);
+  }, [paths.join("|"), online]);
 
   // After the editor opens from a checklist item, scroll to the right spot and focus it
   useEffect(() => {
@@ -352,7 +366,9 @@ export default function Profile() {
 
         <div className="in-card">
           <h2>Events I'm going to</h2>
-          {myEvents.length === 0 ? (
+          {!eventsReady ? (
+            <div className="sk sk-line w60"></div>
+          ) : myEvents.length === 0 ? (
             <p>
               Nothing yet. <Link to="/events" style={{ color: "var(--pink)" }}>Browse events</Link>
             </p>

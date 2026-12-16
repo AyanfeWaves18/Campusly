@@ -12,6 +12,7 @@ import { changeMyPassword, saveProfileToCloud } from "../lib/profile.js";
 import { fetchMyBlocks, unblockPerson } from "../lib/blocks.js";
 import { clearChatCaches } from "../lib/chatCache.js";
 import { fetchMyShowOnline, saveShowOnline } from "../lib/presence.js";
+import { isOffline, useOnReconnect } from "../lib/online.js";
 import {
   applyTheme,
   currentTheme,
@@ -45,16 +46,29 @@ export default function Settings() {
 
   async function loadBlocks() {
     const res = await fetchMyBlocks();
+    if (res.error && isOffline()) return; // keep "Loading..." until the connection is back
     if (res.error) toast(res.error, "err");
     else setBlocks(res.blocks);
     setBlocksLoading(false);
   }
 
+  function loadOnline() {
+    fetchMyShowOnline().then((v) => {
+      if (!isOffline()) setShowOnline(v); // offline, the answer isn't real, so the switch stays as it was
+    });
+  }
+
   useEffect(() => {
     loadBlocks();
-    fetchMyShowOnline().then(setShowOnline);
+    loadOnline();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // The connection came back: load what was waiting
+  useOnReconnect(() => {
+    loadBlocks();
+    loadOnline();
+  });
 
   // Shows the change at once, then saves it. If saving fails, the switch goes back.
   async function toggleShowOnline() {

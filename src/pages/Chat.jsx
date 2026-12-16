@@ -20,7 +20,7 @@ import { sharedPostId } from "../lib/posts.js";
 import SharedPost from "../components/SharedPost.jsx";
 import { likePerson } from "../lib/likes.js";
 import { loadVoiceUrls, sendVoiceNote } from "../lib/voice.js";
-import { loadMediaUrls, prepareChatFile, sendChatMedia } from "../lib/media.js";
+import { discardUpload, loadMediaUrls, prepareChatFile, sendUploaded, startUpload } from "../lib/media.js";
 import { fetchInvitesWith, respondToInvite, subscribeToInvites } from "../lib/invites.js";
 import { fetchPresence, startPresence, subscribeToPresence } from "../lib/presence.js";
 import {
@@ -148,6 +148,10 @@ export default function Chat() {
   const [mediaUrls, setMediaUrls] = useState({}); // viewing links for photos and videos
   const [picked, setPicked] = useState(null); // a photo or video chosen, not sent yet
   const [sendingMedia, setSendingMedia] = useState(false);
+  const pickedRef = useRef(null);
+  pickedRef.current = picked;
+  // Leaving the chat with a photo still waiting in the preview removes its upload
+  useEffect(() => () => discardUpload(pickedRef.current?.upload), []);
   const [pendingMedia, setPendingMedia] = useState(null); // a video on its way: { kind, url } shown in the chat
   const [viewing, setViewing] = useState(null); // a photo or video open full screen
   const fileRef = useRef(null);
@@ -607,8 +611,19 @@ export default function Chat() {
       return;
     }
     setEmojiOpen(false);
-    if (res.kind === "video") sendMedia(res);
-    else setPicked(res);
+    // The upload starts now, so it is already under way while the photo is being looked at
+    const item = { ...res, upload: startUpload(res.file) };
+    if (item.kind === "video") sendMedia(item);
+    else {
+      if (pickedRef.current) discardUpload(pickedRef.current.upload);
+      setPicked(item);
+    }
+  }
+
+  // A photo that was picked but never sent is cleaned up
+  function cancelPicked() {
+    if (picked) discardUpload(picked.upload);
+    setPicked(null);
   }
 
   async function sendMedia(item) {
@@ -621,7 +636,7 @@ export default function Chat() {
     const replyId = replyTo?.id || null;
     setReplyTo(null);
     justSent.current = Date.now();
-    const res = await sendChatMedia(id, item.file, item.kind, replyId);
+    const res = await sendUploaded(id, item.upload, item.kind, replyId);
     setSendingMedia(false);
     setPendingMedia(null);
     setTimeout(() => URL.revokeObjectURL(local), 1000);
@@ -997,7 +1012,7 @@ export default function Chat() {
         )}
       </div>
 
-      {picked && <MediaPreview picked={picked} busy={sendingMedia} onSend={sendPicked} onCancel={() => setPicked(null)} />}
+      {picked && <MediaPreview picked={picked} busy={sendingMedia} onSend={sendPicked} onCancel={cancelPicked} />}
       {viewing && <MediaViewer item={viewing} onClose={() => setViewing(null)} />}
 
       {menu && (

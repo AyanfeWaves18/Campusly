@@ -6,7 +6,8 @@ import { chatError } from "./chat.js";
 export const MAX_SECONDS = 60;
 export const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_GIF_BYTES = 8 * 1024 * 1024;
-const MAX_SIDE = 1600; // photos are shrunk to this many pixels on the long side
+const MAX_SIDE = 1280; // photos are shrunk to this many pixels on the long side
+const PHOTO_QUALITY = 0.8;
 const EXT = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -71,7 +72,7 @@ async function shrinkPhoto(file) {
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close?.();
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", PHOTO_QUALITY));
   if (!blob) return null;
   return new File([blob], "photo.jpg", { type: "image/jpeg" });
 }
@@ -99,24 +100,56 @@ export async function prepareChatFile(file) {
   return { file: small, kind: "image", seconds: null };
 }
 
-// Uploads the file to your own folder, then sends it as a message
-export async function sendChatMedia(partnerId, file, kind, replyId = null) {
+const BUCKET = "chat-media";
+const UPLOAD_FAILED = "The upload didn't go through. Check your connection and try again.";
+
+// Starts uploading to your own folder right away and doesn't wait. Use it the moment a file is
+// picked, so by the time Send is tapped most of the upload is already done.
+// Answers { file, path, done }, where `done` settles to { ok: true } or { error: true }.
+export function startUpload(file) {
   const me = getUser()?.id;
-  if (!me) return { error: "Log in first." };
   const mime = mimeOf(file);
   const path = `${me}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${EXT[mime] || "bin"}`;
+  if (!me) return { file, path, done: Promise.resolve({ error: true }) };
+  const done = supabase.storage
+    .from(BUCKET)
+    .upload(path, file, { contentType: mime, upsert: false })
+    .then((r) => (r.error ? { error: true } : { ok: true }))
+    .catch(() => ({ error: true }));
+  return { file, path, done };
+}
 
-  const up = await supabase.storage.from("chat-media").upload(path, file, { contentType: mime, upsert: false });
-  if (up.error) return { error: "The upload didn't go through. Check your connection and try again." };
+// Throws away an upload that was never sent (the photo preview was closed)
+export function discardUpload(upload) {
+  if (!upload) return;
+  upload.done.then((r) => {
+    if (r.ok) supabase.storage.from(BUCKET).remove([upload.path]).catch(() => {});
+  });
+}
 
-  const args = { target: partnerId, p_path: path, p_kind: kind };
+// Sends an upload as a message. If it didn't get through, it is tried once more.
+export async function sendUploaded(partnerId, upload, kind, replyId = null) {
+  if (!getUser()?.id) return { error: "Log in first." };
+  let up = upload;
+  let result = await up.done;
+  if (result.error) {
+    up = startUpload(upload.file);
+    result = await up.done;
+    if (result.error) return { error: UPLOAD_FAILED };
+  }
+  const args = { target: partnerId, p_path: up.path, p_kind: kind };
   if (replyId) args.p_reply = replyId;
   const { data, error } = await supabase.rpc("send_media_message", args);
   if (error) {
-    await supabase.storage.from("chat-media").remove([path]); // don't leave a file with no message
+    await supabase.storage.from(BUCKET).remove([up.path]); // don't leave a file with no message
     return { error: chatError(error), code: (error.message || "").trim() };
   }
   return { message: Array.isArray(data) ? data[0] : data };
+}
+
+// Uploads the file, then sends it as a message (both steps, one after the other)
+export async function sendChatMedia(partnerId, file, kind, replyId = null) {
+  return sendUploaded(partnerId, startUpload(file), kind, replyId);
 }
 
 // Temporary viewing links for photos and videos (good for six hours)

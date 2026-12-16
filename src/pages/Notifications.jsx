@@ -5,6 +5,7 @@ import SharedPost from "../components/SharedPost.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { loadPhotoUrls } from "../lib/photos.js";
 import { postUrl } from "../lib/posts.js";
+import { isOffline, useOnReconnect } from "../lib/online.js";
 import {
   fetchNotifications,
   markNotificationsRead,
@@ -65,6 +66,8 @@ export default function Notifications() {
     const res = await fetchNotifications(null, PAGE);
     setRefreshing(false);
     if (res.error) {
+      // With no connection, whatever is on screen stays (or the loading shapes keep showing)
+      if (isOffline()) return;
       if (quiet) toastRef.current(res.error, "err");
       else setError(res.error);
       setLoading(false);
@@ -85,6 +88,9 @@ export default function Notifications() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // The connection came back: load what was waiting
+  useOnReconnect(() => load(items.length > 0));
 
   // Coming back to the app? Check for anything new
   useEffect(() => {
