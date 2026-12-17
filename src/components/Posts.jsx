@@ -15,6 +15,7 @@ import {
   searchPeople,
   toggleLike,
 } from "../lib/posts.js";
+import AuthorAvatar from "./AuthorAvatar.jsx";
 import Comments from "./Comments.jsx";
 import ShareSheet from "./ShareSheet.jsx";
 import { MentionList, MentionText, useMentionInput } from "./Mentions.jsx";
@@ -311,9 +312,7 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare
   return (
     <article className="pt-card">
       <div className="pt-head">
-        <div className="pt-av" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
-          {post.author_name?.[0] || "?"}
-        </div>
+        <AuthorAvatar userId={post.user_id} name={post.author_name} gradient={`linear-gradient(135deg, ${a}, ${b})`} />
         <button className="pt-who" onClick={() => navigate(post.is_mine ? "/profile" : `/user/${post.user_id}`)}>
           <b>{post.author_name || "Campusly user"}</b>
           <span>
@@ -808,9 +807,7 @@ function PeopleSearch() {
               const [a, b] = colorFor(p.id);
               return (
                 <button className="ps-row" key={p.id} onClick={() => navigate(`/user/${p.id}`)}>
-                  <span className="pt-av" style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
-                    {p.name?.[0] || "?"}
-                  </span>
+                  <AuthorAvatar as="span" userId={p.id} name={p.name} gradient={`linear-gradient(135deg, ${a}, ${b})`} />
                   <span className="ps-who">
                     <b>{p.name}</b>
                     <span>{[p.department, p.uni].filter(Boolean).join(" · ")}</span>
