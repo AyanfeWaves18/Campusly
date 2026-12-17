@@ -25,6 +25,7 @@ import { slowNotice } from "../lib/slow.js";
 import { isOffline, useOnReconnect, useOnline } from "../lib/online.js";
 import "./Modals.css";
 import "./Posts.css";
+import "./DoubleTap.css";
 
 const PAGE = 20;
 const COLORS = [
@@ -67,13 +68,14 @@ function videoLength(url) {
 let activeVideo = null; // only one video plays at a time
 const SPEEDS = [1, 1.5, 2, 0.5];
 
-function VideoPlayer({ src }) {
+function VideoPlayer({ src, onDoubleTap }) {
   const toast = useToast();
   const stall = useRef(null);
   const box = useRef(null);
   const ref = useRef(null);
   const holdTimer = useRef(null);
   const held = useRef(false);
+  const lastTap = useRef(0);
   const rate = useRef(1);
   const [playing, setPlaying] = useState(false);
   const [fast, setFast] = useState(false);
@@ -122,6 +124,15 @@ function VideoPlayer({ src }) {
       endHold(); // it was a hold, so let go without pausing
       return;
     }
+    // Two quick taps: the first one already paused or played, so the second puts it back and likes the post
+    const now = Date.now();
+    if (onDoubleTap && now - lastTap.current < 300) {
+      lastTap.current = 0;
+      toggle();
+      onDoubleTap();
+      return;
+    }
+    lastTap.current = now;
     toggle();
   }
 
@@ -309,6 +320,30 @@ export function ImageViewer({ post, onClose }) {
 export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare }) {
   const navigate = useNavigate();
   const [a, b] = colorFor(post.user_id);
+  const [burst, setBurst] = useState(0); // goes up with every double tap, to play the heart again
+  const photoTap = useRef(null);
+  useEffect(() => () => clearTimeout(photoTap.current), []);
+
+  // Double tap likes the post (it never takes a like away) and a heart pops up
+  function likeByTap() {
+    setBurst((n) => n + 1);
+    if (!post.liked_by_me) onLike(post);
+  }
+
+  // One tap on a photo opens it full screen, but only after a short wait, in case a second tap follows
+  function photoClick() {
+    if (photoTap.current) {
+      clearTimeout(photoTap.current);
+      photoTap.current = null;
+      likeByTap();
+      return;
+    }
+    photoTap.current = setTimeout(() => {
+      photoTap.current = null;
+      onOpenImage(post);
+    }, 280);
+  }
+
   return (
     <article className="pt-card">
       <div className="pt-head">
@@ -331,11 +366,18 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare
 
       <div className="pt-media">
         {post.kind === "video" ? (
-          <VideoPlayer src={post.url} />
+          <VideoPlayer src={post.url} onDoubleTap={likeByTap} />
         ) : (
-          <button className="pt-imgbtn" onClick={() => onOpenImage(post)} aria-label="View photo full screen">
+          <button className="pt-imgbtn" onClick={photoClick} aria-label="View photo full screen. Double tap to like">
             <img src={post.url} alt={post.caption || "Photo"} loading="lazy" />
           </button>
+        )}
+        {burst > 0 && (
+          <span className="pt-burst" key={burst} onAnimationEnd={() => setBurst(0)} aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 21s-8-5.2-8-11.2A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8C20 15.8 12 21 12 21z" />
+            </svg>
+          </span>
         )}
       </div>
 
