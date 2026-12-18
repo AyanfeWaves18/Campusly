@@ -1,0 +1,18 @@
+# Campusly
+
+> Campusly is a campus dating and social app for university students in Nigeria. Students meet people on their own campus (and, later, other campuses), like each other's profiles, match, and chat. It also has public Posts (photos and short videos), campus events, and anonymous compliments.
+
+Campusly is a web app you can install on your phone from the browser. You need an account to use it, so the app's pages are not public. The pages below are the public ones.
+
+## Pages
+
+- [Home](https://campusly-psi.vercel.app/): what Campusly is and how to sign up
+- [Safety](https://campusly-psi.vercel.app/safety): how reporting, blocking and moderation work
+- [Privacy](https://campusly-psi.vercel.app/privacy): what data Campusly keeps and why
+- [Terms](https://campusly-psi.vercel.app/terms): the rules for using Campusly
+
+## Facts
+
+- Started at Crawford University, Ogun State, Nigeria.
+- You must be 18 or older.
+- Support: campusly.support@gmail.com
