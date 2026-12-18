@@ -37,6 +37,7 @@ import {
   waitingMessages,
 } from "../lib/chat.js";
 import "./Chat.css";
+import "./ChatExtras.css";
 import "../components/Reply.css";
 
 const MAX_TEXT = 500;
@@ -158,6 +159,30 @@ export default function Chat() {
   const draftBeforeEdit = useRef("");
   const inputRef = useRef(null);
   const justSent = useRef(0);
+  const [unreadMark, setUnreadMark] = useState(null); // where the messages you hadn't read start: { id, count }
+  const unreadFor = useRef(null);
+  const [markAbove, setMarkAbove] = useState(false); // that spot is above what is on screen
+  const [showDown, setShowDown] = useState(false); // you are reading further up, so the down arrow shows
+  const [away, setAway] = useState(0); // new messages that came in while you were reading further up
+  const awayIds = useRef(new Set());
+
+  // Remembers which messages were unread when the chat was opened, before they are marked as read
+  function markUnread(chatId, list) {
+    if (unreadFor.current === chatId) return;
+    unreadFor.current = chatId;
+    const unread = list.filter((x) => x.sender_id !== me?.id && !x.read_at);
+    setUnreadMark(unread.length ? { id: unread[0].id, count: unread.length } : null);
+  }
+
+  // A different chat starts clean
+  useEffect(() => {
+    unreadFor.current = null;
+    awayIds.current = new Set();
+    setUnreadMark(null);
+    setAway(0);
+    setShowDown(false);
+    setMarkAbove(false);
+  }, [id]);
   const actions = useMessageActions({
     onReply: (m) => startReply(m),
     onEdit: (m) => startEdit(m),
@@ -334,6 +359,7 @@ export default function Chat() {
         if (!s.error && s.state === "gone") {
           setPerson({ id, name: "Unavailable account", photoUrls: [], verified: false, gone: true });
           setMessages(m.messages || []);
+          markUnread(id, m.messages || []);
           setChat({ state: "gone", remaining: null });
           setStatus("ok");
           markRead(id);
@@ -344,6 +370,7 @@ export default function Chat() {
       }
       setPerson(p.person);
       setMessages(m.messages || []);
+      markUnread(id, m.messages || []);
       if (!s.error) setChat({ state: s.state, remaining: s.remaining });
       if (!iv.error) setInvites(iv.invites);
       setStatus("ok");
@@ -373,6 +400,11 @@ export default function Chat() {
 
     const stopMessages = subscribeToChat(id, (m) => {
       setMessages((list) => (list.some((x) => x.id === m.id) ? list : [...list, m]));
+      // Reading further up? Count it, so the down arrow can say how many are waiting below
+      if (m.sender_id !== me?.id && !stick.current && !awayIds.current.has(m.id)) {
+        awayIds.current.add(m.id);
+        setAway(awayIds.current.size);
+      }
       setPeer(null);
       if (m.invite_id) loadInvites();
       if (document.visibilityState === "visible") markRead(id);
@@ -458,6 +490,36 @@ export default function Chat() {
     if (smooth) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
     else list.scrollTop = list.scrollHeight;
   };
+  // Works out which of the two helpers show: the down arrow, and the pill that jumps to the unread line
+  function checkScroll() {
+    const l = listRef.current;
+    if (!l) return;
+    const gap = l.scrollHeight - l.scrollTop - l.clientHeight;
+    stick.current = gap < 140;
+    setShowDown(gap > 260);
+    if (gap < 140 && awayIds.current.size) {
+      awayIds.current = new Set();
+      setAway(0);
+    }
+    const mark = unreadMark ? l.querySelector("#unread-mark") : null;
+    setMarkAbove(!!mark && mark.getBoundingClientRect().bottom < l.getBoundingClientRect().top);
+  }
+  useEffect(() => {
+    const t = requestAnimationFrame(checkScroll);
+    return () => cancelAnimationFrame(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, unreadMark, status, optimistic.length]);
+
+  function goDown() {
+    stick.current = true;
+    awayIds.current = new Set();
+    setAway(0);
+    toBottom(true);
+  }
+  function goUnread() {
+    document.getElementById("unread-mark")?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
   useLayoutEffect(() => {
     if (status !== "ok") return;
     if (openedFor.current !== id && (messages.length || waiting.length)) {
@@ -737,6 +799,9 @@ export default function Chat() {
   const name = person.name;
   const mine = messages.filter((m) => m.sender_id === me?.id);
   const lastMineId = mine.length ? mine[mine.length - 1].id : null;
+  const unreadLabel = unreadMark
+    ? `${unreadMark.count > 99 ? "99+" : unreadMark.count} unread ${unreadMark.count === 1 ? "message" : "messages"}`
+    : "";
 
   // The box shown at the top of a reply
   const quoteOf = (rid) => {
@@ -819,13 +884,21 @@ export default function Chat() {
 
       <PullIndicator pull={pull} refreshing={refreshing} top={64} />
 
+      {unreadMark && markAbove && (
+        <div className="ch-unread-anchor">
+          <button type="button" className="ch-unread-top" onClick={goUnread}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+            {unreadLabel}
+          </button>
+        </div>
+      )}
+
       <main
         className="ch-list"
         ref={listRef}
-        onScroll={() => {
-          const l = listRef.current;
-          if (l) stick.current = l.scrollHeight - l.scrollTop - l.clientHeight < 140;
-        }}
+        onScroll={checkScroll}
       >
         {messages.length === 0 && waiting.length === 0 && chat.state !== "gone" && (
           <div className="ch-start">
@@ -846,6 +919,11 @@ export default function Chat() {
           return (
             <div key={m.id} style={{ display: "contents" }}>
                             {newDay && <DayDivider ts={m.created_at} />}
+              {unreadMark?.id === m.id && (
+                <div className="ch-unread" id="unread-mark" role="separator">
+                  <span>{unreadLabel}</span>
+                </div>
+              )}
               <div
                 className={`ch-msg ${isMine ? "me" : "them"} ${canSend ? "sw" : ""} ${m.media_path ? "has-media" : ""}`}
                 id={`m-${m.id}`}
@@ -934,6 +1012,20 @@ export default function Chat() {
       {bar}
 
       <div className="ch-tools">
+        {showDown && !emojiOpen && (
+          <button
+            type="button"
+            className="ch-down"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={goDown}
+            aria-label={away ? `Go to the newest message. ${away} new` : "Go to the newest message"}
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 5v14M5 12l7 7 7-7" />
+            </svg>
+            {away > 0 && <b>{away > 99 ? "99+" : away}</b>}
+          </button>
+        )}
         {replyTo && canSend && <ReplyBar reply={replyTo} onCancel={() => setReplyTo(null)} />}
         {editing && canSend && <EditBar text={editing.original} onCancel={cancelEdit} />}
         {emojiOpen && canSend && (
