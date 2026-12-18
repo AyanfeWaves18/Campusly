@@ -6,7 +6,6 @@ import { blockPerson } from "../lib/blocks.js";
 import {
   MAX_BYTES,
   MAX_SECONDS,
-  createPost,
   deletePost,
   fetchPosts,
   isAllowedType,
@@ -16,6 +15,8 @@ import {
   toggleLike,
 } from "../lib/posts.js";
 import AuthorAvatar from "./AuthorAvatar.jsx";
+import PostingBanner from "./PostingBanner.jsx";
+import { startPosting } from "../lib/postingQueue.js";
 import Comments from "./Comments.jsx";
 import ShareSheet from "./ShareSheet.jsx";
 import { MentionList, MentionText, useMentionInput } from "./Mentions.jsx";
@@ -655,7 +656,7 @@ function Recorder({ onDone, onClose }) {
 }
 
 /* ---------- New post ---------- */
-function NewPost({ onClose, onPosted }) {
+function NewPost({ onClose, onStarted }) {
   const toast = useToast();
   const fileRef = useRef(null);
   const [file, setFile] = useState(null);
@@ -663,8 +664,7 @@ function NewPost({ onClose, onPosted }) {
   const [seconds, setSeconds] = useState(0);
   const tagger = useMentionInput();
   const [recording, setRecording] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useBackClose(() => (busy ? false : onClose()));
+  useBackClose(onClose);
 
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
 
@@ -700,17 +700,11 @@ function NewPost({ onClose, onPosted }) {
     take(f);
   }
 
-  async function submit() {
-    if (!file || busy) return;
-    setBusy(true);
-    const res = await createPost({ file, seconds: seconds || 1, caption: tagger.text, mentions: tagger.mentionIds() });
-    setBusy(false);
-    if (res.error) {
-      toast(res.error, "err");
-      return;
-    }
-    toast("Posted");
-    onPosted();
+  // The upload carries on in the background; the composer closes straight away
+  function submit() {
+    if (!file) return;
+    startPosting({ file, seconds: seconds || 1, caption: tagger.text, mentions: tagger.mentionIds() }, toast);
+    onStarted();
   }
 
   const isVideo = file && kindOf(file) === "video";
@@ -718,16 +712,16 @@ function NewPost({ onClose, onPosted }) {
   return (
     <div className="pc">
       <div className="pc-top">
-        <button className="pc-cancel" onClick={onClose} disabled={busy}>Cancel</button>
+        <button className="pc-cancel" onClick={onClose}>Cancel</button>
         <b>New post</b>
-        <button className="pc-post" onClick={submit} disabled={!file || busy}>{busy ? "Posting..." : "Post"}</button>
+        <button className="pc-post" onClick={submit} disabled={!file}>Post</button>
       </div>
 
       <div className="pc-body">
         {file ? (
           <div className="pc-preview">
             {isVideo ? <video src={preview} controls playsInline /> : <img src={preview} alt="Your photo" />}
-            <button className="pc-x" onClick={() => { setFile(null); setPreview(""); setSeconds(0); }} aria-label="Remove" disabled={busy}>
+            <button className="pc-x" onClick={() => { setFile(null); setPreview(""); setSeconds(0); }} aria-label="Remove">
               <i className="ti ti-x"></i>
             </button>
             {isVideo && seconds > 0 && <span className="pc-len">{clock(seconds)} of {clock(MAX_SECONDS)}</span>}
@@ -737,10 +731,10 @@ function NewPost({ onClose, onPosted }) {
         )}
 
         <div className="pc-picks">
-          <button onClick={() => fileRef.current?.click()} disabled={busy}>
+          <button onClick={() => fileRef.current?.click()}>
             <i className="ti ti-upload"></i> Upload from device
           </button>
-          <button className="rec" onClick={() => setRecording(true)} disabled={busy}>
+          <button className="rec" onClick={() => setRecording(true)}>
             <i className="ti ti-camera"></i> Record now
           </button>
           <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={onPick} />
@@ -756,9 +750,8 @@ function NewPost({ onClose, onPosted }) {
             placeholder="Say something about it. Type @ to tag someone"
             value={tagger.text}
             onChange={tagger.onType}
-            disabled={busy}
           />
-          <button type="button" className="pc-at" onClick={tagger.insertAt} disabled={busy} aria-label="Tag someone">@</button>
+          <button type="button" className="pc-at" onClick={tagger.insertAt} aria-label="Tag someone">@</button>
           <span>{tagger.text.length} / 300</span>
         </div>
         <MentionList pick={tagger.pick} recents={tagger.recents} onChoose={tagger.choose} />
@@ -909,6 +902,13 @@ export default function Posts({ refreshKey = 0 }) {
   // The connection came back: load what was waiting
   useOnReconnect(() => load(posts.length === 0));
 
+  // A background post just finished: show it in the list
+  useEffect(() => {
+    const done = () => load(false);
+    window.addEventListener("campusly:posted", done);
+    return () => window.removeEventListener("campusly:posted", done);
+  }, [load]);
+
   async function loadMore() {
     if (busyMore || !posts.length) return;
     setBusyMore(true);
@@ -943,6 +943,7 @@ export default function Posts({ refreshKey = 0 }) {
   return (
     <>
       <PeopleSearch />
+      <PostingBanner />
       {loading ? (
         <div className="pt-list">
           {[1, 2].map((n) => (
@@ -994,10 +995,7 @@ export default function Posts({ refreshKey = 0 }) {
       {composing && (
         <NewPost
           onClose={() => setComposing(false)}
-          onPosted={() => {
-            setComposing(false);
-            load(false);
-          }}
+          onStarted={() => setComposing(false)}
         />
       )}
     </>
