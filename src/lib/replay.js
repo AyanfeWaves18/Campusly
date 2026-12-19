@@ -16,6 +16,14 @@ export function replayYear(now = new Date()) {
   return year !== null && year >= FIRST_REPLAY_YEAR ? year : null;
 }
 
+// Every year whose replay can be opened (newest first). From 2027, once 14 December has come.
+export function replayYears(now = new Date()) {
+  const latest = now.getMonth() === 11 && now.getDate() >= REPLAY_STARTS_DAY ? now.getFullYear() : now.getFullYear() - 1;
+  const out = [];
+  for (let y = latest; y >= FIRST_REPLAY_YEAR; y--) out.push(y);
+  return out;
+}
+
 export async function fetchReplay(year) {
   const { data, error } = await supabase.rpc("year_replay", { p_year: year });
   if (error || !data) return { error: "We couldn't load your replay. Check your connection and try again." };

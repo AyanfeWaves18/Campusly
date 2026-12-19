@@ -6,6 +6,7 @@ import CalendarSheet from "../components/CalendarSheet.jsx";
 import DeptPicker, { DeptMulti } from "../components/DeptPicker.jsx";
 import Lightbox from "../components/Lightbox.jsx";
 import UserPosts from "../components/UserPosts.jsx";
+import { ReplayProfileCard } from "../components/Replay.jsx";
 import { XIcon } from "../components/Icons.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { getUser } from "../utils/storage.js";
@@ -358,6 +359,8 @@ export default function Profile() {
             first photo is your main one.
           </p>
         </div>
+
+        <ReplayProfileCard />
 
         <div className="in-card">
           <h2>My posts</h2>
