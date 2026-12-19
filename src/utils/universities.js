@@ -104,6 +104,7 @@ const PRIVATE = [
   "Crawford University",
   "Covenant University",
   "Babcock University",
+  "McPherson University",
   "Bowen University",
   "Redeemer's University",
   "Bingham University",
