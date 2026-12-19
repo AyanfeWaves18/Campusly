@@ -1,8 +1,10 @@
 import { supabase } from "./supabase.js";
 import { getUser } from "../utils/storage.js";
 import { chatError } from "./chat.js";
+import { RAW_VIDEO_MAX, startShrink } from "./videoShrink.js";
 
 // Photos and videos in chats. Same limits as the database: 25 MB a file, videos up to one minute.
+// Big videos are shrunk on the phone before they are checked against the 25 MB limit.
 export const MAX_SECONDS = 60;
 export const MAX_BYTES = 25 * 1024 * 1024;
 const MAX_GIF_BYTES = 8 * 1024 * 1024;
@@ -78,18 +80,30 @@ async function shrinkPhoto(file) {
 }
 
 // Checks a picked file and gets it ready: { file, kind, seconds } or { error }
-export async function prepareChatFile(file) {
+export async function prepareChatFile(file, opts = {}) {
   const mime = mimeOf(file);
   if (!EXT[mime]) {
     return { error: "That file type isn't supported. Send a photo or a video (JPG, PNG, WebP, GIF, MP4, WebM or MOV)." };
   }
   if (mime.startsWith("video/")) {
-    if (file.size > MAX_BYTES) return { error: `That video is over ${MAX_BYTES / 1024 / 1024} MB. Try a shorter one.` };
+    if (file.size > RAW_VIDEO_MAX) return { error: `That video is over ${RAW_VIDEO_MAX / 1024 / 1024} MB. Try a shorter one.` };
     const url = URL.createObjectURL(file);
     const seconds = await videoLength(url);
     URL.revokeObjectURL(url);
     if (seconds && seconds > MAX_SECONDS + 0.5) return { error: "Videos can be up to 1 minute long." };
-    return { file, kind: "video", seconds: seconds || null };
+    // Big videos are shrunk on the phone first (720p), so they upload fast and fit the limit
+    const job = startShrink(file, opts.onProgress);
+    if (opts.onHandle) opts.onHandle(job);
+    const r = await job.promise;
+    if (r.cancelled) return { cancelled: true };
+    if (r.file.size > MAX_BYTES) {
+      return {
+        error: r.shrunk
+          ? `That video is still over ${MAX_BYTES / 1024 / 1024} MB after shrinking. Try a shorter one.`
+          : `That video is over ${MAX_BYTES / 1024 / 1024} MB. Try a shorter one.`,
+      };
+    }
+    return { file: r.file, kind: "video", seconds: seconds || null };
   }
   if (mime === "image/gif") {
     if (file.size > MAX_GIF_BYTES) return { error: "That GIF is too big. Keep it under 8 MB." };

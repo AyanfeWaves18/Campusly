@@ -16,6 +16,8 @@ import {
 } from "../lib/posts.js";
 import AuthorAvatar from "./AuthorAvatar.jsx";
 import PostingBanner from "./PostingBanner.jsx";
+import VideoPrep from "./VideoPrep.jsx";
+import { RAW_VIDEO_MAX, startShrink, worthShrinking } from "../lib/videoShrink.js";
 import { startPosting } from "../lib/postingQueue.js";
 import Comments from "./Comments.jsx";
 import ShareSheet from "./ShareSheet.jsx";
@@ -664,18 +666,27 @@ function NewPost({ onClose, onStarted }) {
   const [seconds, setSeconds] = useState(0);
   const tagger = useMentionInput();
   const [recording, setRecording] = useState(false);
+  const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }
+  const prepJob = useRef(null);
   useBackClose(onClose);
 
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+  useEffect(() => () => prepJob.current?.cancel(), []);
+
+  function cancelPrep() {
+    prepJob.current?.cancel();
+    setPrep(null);
+  }
 
   async function take(f, knownSeconds) {
-    if (!f) return;
+    if (!f || prep) return;
     if (!isAllowedType(f)) {
       toast("That file type isn't supported. Use JPG, PNG, WebP, GIF, MP4, WebM or MOV.", "err");
       return;
     }
-    if (f.size > MAX_BYTES) {
-      toast(`That file is ${Math.round(f.size / 1024 / 1024)} MB. The limit is ${MAX_BYTES / 1024 / 1024} MB.`, "err");
+    const limit = kindOf(f) === "video" ? RAW_VIDEO_MAX : MAX_BYTES;
+    if (f.size > limit) {
+      toast(`That file is ${Math.round(f.size / 1024 / 1024)} MB. The limit is ${limit / 1024 / 1024} MB.`, "err");
       return;
     }
     const url = URL.createObjectURL(f);
@@ -689,8 +700,36 @@ function NewPost({ onClose, onStarted }) {
       }
       secs = len ? Math.max(1, Math.round(len)) : 0;
     }
-    setFile(f);
-    setPreview(url);
+    // A big video is shrunk on the phone first, so it posts fast and fits the limit
+    let out = f;
+    let outUrl = url;
+    if (kindOf(f) === "video" && worthShrinking(f)) {
+      setPrep({ pct: 0 });
+      const job = startShrink(f, (p) => {
+        const pct = Math.round(p * 100);
+        setPrep((x) => (x && x.pct !== pct ? { pct } : x));
+      });
+      prepJob.current = job;
+      const r = await job.promise;
+      prepJob.current = null;
+      setPrep(null);
+      if (r.cancelled) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      out = r.file;
+      if (r.shrunk) {
+        URL.revokeObjectURL(url);
+        outUrl = URL.createObjectURL(out);
+      }
+    }
+    if (out.size > MAX_BYTES) {
+      URL.revokeObjectURL(outUrl);
+      toast(`That video is still ${Math.round(out.size / 1024 / 1024)} MB. The limit is ${MAX_BYTES / 1024 / 1024} MB. Try a shorter one.`, "err");
+      return;
+    }
+    setFile(out);
+    setPreview(outUrl);
     setSeconds(secs);
   }
 
@@ -714,11 +753,13 @@ function NewPost({ onClose, onStarted }) {
       <div className="pc-top">
         <button className="pc-cancel" onClick={onClose}>Cancel</button>
         <b>New post</b>
-        <button className="pc-post" onClick={submit} disabled={!file}>Post</button>
+        <button className="pc-post" onClick={submit} disabled={!file || !!prep}>Post</button>
       </div>
 
       <div className="pc-body">
-        {file ? (
+        {prep ? (
+          <VideoPrep pct={prep.pct} onCancel={cancelPrep} />
+        ) : file ? (
           <div className="pc-preview">
             {isVideo ? <video src={preview} controls playsInline /> : <img src={preview} alt="Your photo" />}
             <button className="pc-x" onClick={() => { setFile(null); setPreview(""); setSeconds(0); }} aria-label="Remove">

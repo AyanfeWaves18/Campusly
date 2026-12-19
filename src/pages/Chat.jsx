@@ -21,6 +21,8 @@ import SharedPost from "../components/SharedPost.jsx";
 import { likePerson } from "../lib/likes.js";
 import { loadVoiceUrls, sendVoiceNote } from "../lib/voice.js";
 import { discardUpload, loadMediaUrls, prepareChatFile, sendUploaded, startUpload } from "../lib/media.js";
+import { worthShrinking } from "../lib/videoShrink.js";
+import VideoPrep from "../components/VideoPrep.jsx";
 import { fetchInvitesWith, respondToInvite, subscribeToInvites } from "../lib/invites.js";
 import { fetchPresence, startPresence, subscribeToPresence } from "../lib/presence.js";
 import {
@@ -151,6 +153,9 @@ export default function Chat() {
   const [sendingMedia, setSendingMedia] = useState(false);
   const pickedRef = useRef(null);
   pickedRef.current = picked;
+  const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }
+  const prepJob = useRef(null);
+  useEffect(() => () => prepJob.current?.cancel(), []);
   // Leaving the chat with a photo still waiting in the preview removes its upload
   useEffect(() => () => discardUpload(pickedRef.current?.upload), []);
   const [pendingMedia, setPendingMedia] = useState(null); // a video on its way: { kind, url } shown in the chat
@@ -666,8 +671,20 @@ export default function Chat() {
   async function onPickFile(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !canSend || sendingMedia) return;
-    const res = await prepareChatFile(file);
+    if (!file || !canSend || sendingMedia || prep) return;
+    if (worthShrinking(file) && (file.type || "").startsWith("video/")) setPrep({ pct: 0 });
+    const res = await prepareChatFile(file, {
+      onProgress: (p) => {
+        const pct = Math.round(p * 100);
+        setPrep((x) => (x && x.pct !== pct ? { pct } : x));
+      },
+      onHandle: (job) => {
+        prepJob.current = job;
+      },
+    });
+    prepJob.current = null;
+    setPrep(null);
+    if (res.cancelled) return;
     if (res.error) {
       toast(res.error, "err");
       return;
@@ -680,6 +697,11 @@ export default function Chat() {
       if (pickedRef.current) discardUpload(pickedRef.current.upload);
       setPicked(item);
     }
+  }
+
+  function cancelPrep() {
+    prepJob.current?.cancel();
+    setPrep(null);
   }
 
   // A photo that was picked but never sent is cleaned up
@@ -1104,6 +1126,7 @@ export default function Chat() {
         )}
       </div>
 
+      {prep && <VideoPrep floating pct={prep.pct} onCancel={cancelPrep} />}
       {picked && <MediaPreview picked={picked} busy={sendingMedia} onSend={sendPicked} onCancel={cancelPicked} />}
       {viewing && <MediaViewer item={viewing} onClose={() => setViewing(null)} />}
 
