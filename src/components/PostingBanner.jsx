@@ -6,14 +6,14 @@ export default function PostingBanner() {
   const jobs = usePostingJobs();
   if (!jobs.length) return null;
   return (
-    <div className="pb-wrap">
+    <div className="pq-wrap">
       {jobs.map((j) => (
-        <div className={`pb ${j.state}`} key={j.id} role="status">
-          <div className="pb-thumb">
+        <div className={`pq ${j.state}`} key={j.id} role="status">
+          <div className="pq-thumb">
             {j.thumb ? <img src={j.thumb} alt="" /> : <i className={`ti ${j.isVideo ? "ti-video" : "ti-photo"}`}></i>}
-            {j.state === "sending" && <span className="pb-spin"></span>}
+            {j.state === "sending" && <span className="pq-spin"></span>}
           </div>
-          <div className="pb-text">
+          <div className="pq-text">
             {j.state === "sending" && (
               <>
                 <b>Posting{j.isVideo ? " your video" : ""}...</b>
@@ -34,9 +34,9 @@ export default function PostingBanner() {
             )}
           </div>
           {j.state !== "sending" && (
-            <div className="pb-actions">
-              <button className="pb-retry" onClick={() => retryPosting(j.id)}>Retry</button>
-              <button className="pb-drop" onClick={() => discardPosting(j.id)} aria-label="Discard post">
+            <div className="pq-actions">
+              <button className="pq-retry" onClick={() => retryPosting(j.id)}>Retry</button>
+              <button className="pq-drop" onClick={() => discardPosting(j.id)} aria-label="Discard post">
                 <i className="ti ti-x"></i>
               </button>
             </div>
