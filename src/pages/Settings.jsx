@@ -13,6 +13,7 @@ import { fetchMyBlocks, unblockPerson } from "../lib/blocks.js";
 import { clearChatCaches } from "../lib/chatCache.js";
 import { fetchMyShowOnline, saveShowOnline } from "../lib/presence.js";
 import { isOffline, useOnReconnect } from "../lib/online.js";
+import { removeAllMyFiles } from "../lib/accountCleanup.js";
 import {
   applyTheme,
   currentTheme,
@@ -162,7 +163,7 @@ export default function Settings() {
 
     await removeAllMyPhotos();
     await removeAllMyVoiceNotes();
-
+    await removeAllMyFiles();
     const { error } = await supabase.rpc("delete_my_account");
     if (error) {
       setDeleting(false);
