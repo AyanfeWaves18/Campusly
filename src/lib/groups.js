@@ -120,6 +120,13 @@ export async function editGroupMessage(messageId, text) {
   const r = await call("edit_group_message", { p_id: messageId, p_body: text });
   return r.error ? { error: r.error } : { message: first(r.data) };
 }
+// Send an uploaded photo or video to the group
+export async function sendGroupMedia(id, path, kind, replyId = null) {
+  const args = { p_group: id, p_path: path, p_kind: kind };
+  if (replyId) args.p_reply = replyId;
+  const r = await call("send_group_media", args);
+  return r.error ? { error: r.error } : { message: first(r.data) };
+}
 export function subscribeToGroup(id, onInsert) {
   const channel = supabase
     .channel(`group-${id}-${Date.now()}`)

@@ -6,9 +6,13 @@ import { BackIcon, SendIcon } from "../components/Icons.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { ReplyBar, ReplyQuote, previewOf } from "../components/Reply.jsx";
 import { EditBar, useMessageActions, withinEditTime } from "../components/MessageActions.jsx";
+import { MediaBubble, MediaPreview, MediaViewer, PendingMedia } from "../components/ChatMedia.jsx";
+import VideoPrep from "../components/VideoPrep.jsx";
 import DayDivider, { sameDay } from "../components/DayDivider.jsx";
 import { clearDraft, getDraft, setDraft } from "../lib/drafts.js";
 import { getUser, isLoggedIn, load } from "../utils/storage.js";
+import { discardUpload, loadMediaUrls, prepareChatFile, sendGroupUploaded, startUpload } from "../lib/media.js";
+import { worthShrinking } from "../lib/videoShrink.js";
 import { startPresence } from "../lib/presence.js";
 import { isOffline, useOnReconnect } from "../lib/online.js";
 import {
@@ -56,6 +60,22 @@ export default function Group() {
   const [editing, setEditing] = useState(null); // the message you are changing: { id, original }
   const draftBeforeEdit = useRef("");
 
+  // Photos and videos
+  const [mediaUrls, setMediaUrls] = useState({}); // viewing links
+  const [picked, setPicked] = useState(null); // a photo chosen, not sent yet
+  const [sendingMedia, setSendingMedia] = useState(false);
+  const pickedRef = useRef(null);
+  pickedRef.current = picked;
+  const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }
+  const prepJob = useRef(null);
+  const [pendingMedia, setPendingMedia] = useState(null); // on its way: { kind, url }
+  const [viewing, setViewing] = useState(null); // open full screen
+  const fileRef = useRef(null);
+  const nearBottom = useRef(true); // true while you are reading the newest messages
+  useEffect(() => () => prepJob.current?.cancel(), []);
+  // Leaving with a photo still waiting in the preview removes its upload
+  useEffect(() => () => discardUpload(pickedRef.current?.upload), []);
+
   const endRef = useRef(null);
   const typingRef = useRef(null);
   const inputRef = useRef(null);
@@ -64,8 +84,8 @@ export default function Group() {
     onReply: (m) => startReply(m),
     onEdit: (m) => startEdit(m),
     onCopied: () => toast("Copied"),
-    canCopy: (m) => !!m.body,
-    canEdit: (m) => m.sender_id === me?.id && !!m.body && withinEditTime(m.created_at),
+    canCopy: (m) => !!m.body && !m.media_path,
+    canEdit: (m) => m.sender_id === me?.id && !!m.body && !m.media_path && withinEditTime(m.created_at),
   });
 
   // Esc closes whatever is open first, then leaves the group
@@ -221,6 +241,20 @@ export default function Group() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, status]);
 
+  // Viewing links for photos and videos
+  useEffect(() => {
+    const paths = messages.map((m) => m.media_path).filter((p) => p && !mediaUrls[p]);
+    if (!paths.length) return;
+    let cancelled = false;
+    loadMediaUrls(paths).then((map) => {
+      if (!cancelled) setMediaUrls((v) => ({ ...v, ...map }));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages]);
+
   // Scroll down only when a new message arrives (not when an old one is edited or the list refreshes)
   const lastSeen = useRef(null);
   useEffect(() => {
@@ -254,6 +288,92 @@ export default function Group() {
     el.style.height = "auto";
     el.style.height = Math.min(el.scrollHeight, 120) + "px";
   }, [text, status]);
+
+  // Pick a photo or video. A video goes straight out. A photo shows a preview first.
+  async function onPickFile(e) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || sendingMedia || prep || editing) return;
+    if (worthShrinking(file) && (file.type || "").startsWith("video/")) setPrep({ pct: 0 });
+    const res = await prepareChatFile(file, {
+      onProgress: (p) => {
+        const pct = Math.round(p * 100);
+        setPrep((x) => (x && x.pct !== pct ? { pct } : x));
+      },
+      onHandle: (job) => {
+        prepJob.current = job;
+      },
+    });
+    prepJob.current = null;
+    setPrep(null);
+    if (res.cancelled) return;
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    // The upload starts now, so it is already under way while the photo is being looked at
+    const item = { ...res, upload: startUpload(res.file) };
+    if (item.kind === "video") sendMedia(item);
+    else {
+      if (pickedRef.current) discardUpload(pickedRef.current.upload);
+      setPicked(item);
+    }
+  }
+
+  function cancelPrep() {
+    prepJob.current?.cancel();
+    setPrep(null);
+  }
+
+  // A photo that was picked but never sent is cleaned up
+  function cancelPicked() {
+    if (picked) discardUpload(picked.upload);
+    setPicked(null);
+  }
+
+  async function sendMedia(item) {
+    if (!item || sendingMedia) return;
+    setSendingMedia(true);
+    // It shows up in the chat right away, with a spinner until it has gone
+    const local = URL.createObjectURL(item.file);
+    setPendingMedia({ kind: item.kind, url: local });
+    setPicked(null);
+    const replyId = replyTo?.id || null;
+    setReplyTo(null);
+    nearBottom.current = true;
+    const res = await sendGroupUploaded(id, item.upload, item.kind, replyId);
+    setSendingMedia(false);
+    setPendingMedia(null);
+    setTimeout(() => URL.revokeObjectURL(local), 1000);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    const m = res.message;
+    if (!m || m.id == null) {
+      loadMessages();
+      return;
+    }
+    setMessages((list) =>
+      list.some((x) => x.id === m.id)
+        ? list
+        : [
+            ...list,
+            {
+              id: m.id,
+              sender_id: m.sender_id,
+              sender_name: me?.name,
+              sender_uni: me?.uni,
+              body: m.body,
+              created_at: m.created_at,
+              reply_to: m.reply_to || null,
+              media_path: m.media_path,
+              media_kind: m.media_kind,
+              edited_at: null,
+            },
+          ]
+    );
+  }
 
   // Computer: Enter sends and Shift+Enter makes a new line. Phone: Enter always makes a new line.
   function onEnter(e) {
@@ -347,7 +467,16 @@ export default function Group() {
         <button className="ch-report" onClick={() => setShowInfo(true)}>Info</button>
       </header>
 
-      <main className="ch-list">
+      <main
+        className="ch-list"
+        onScroll={(e) => {
+          const l = e.currentTarget;
+          nearBottom.current = l.scrollHeight - l.scrollTop - l.clientHeight < 160;
+        }}
+        // A photo or video finished loading: if you were at the bottom, stay there
+        onLoadCapture={() => nearBottom.current && endRef.current?.scrollIntoView({ block: "end" })}
+        onLoadedMetadataCapture={() => nearBottom.current && endRef.current?.scrollIntoView({ block: "end" })}
+      >
         {messages.length === 0 && (
           <div className="ch-start">
             <p>No messages yet. Say hi to the group.</p>
@@ -362,7 +491,7 @@ export default function Group() {
           return (
             <Fragment key={m.id}>
               {newDay && <DayDivider ts={m.created_at} />}
-              <div className={`ch-msg ${isMine ? "me" : "them"} sw`} id={`m-${m.id}`} {...bindMessage(m, true)}>
+              <div className={`ch-msg ${isMine ? "me" : "them"} sw ${m.media_path ? "has-media" : ""}`} id={`m-${m.id}`} {...bindMessage(m, true)}>
                 {showName && (
                   <span className="gc-from">
                     {m.sender_name || "Unavailable account"}
@@ -370,7 +499,11 @@ export default function Group() {
                   </span>
                 )}
                 {m.reply_to && <ReplyQuote quote={quoteOf(m.reply_to)} />}
-                <span className="ch-text">{m.body}</span>
+                {m.media_path ? (
+                  <MediaBubble kind={m.media_kind} url={mediaUrls[m.media_path]} onOpen={setViewing} />
+                ) : (
+                  <span className="ch-text">{m.body}</span>
+                )}
                 <span className="ch-meta">
                   {m.edited_at && <em className="ch-edited">edited</em>}
                   {clock(m.created_at)}
@@ -379,6 +512,11 @@ export default function Group() {
             </Fragment>
           );
         })}
+        {pendingMedia && (
+          <div className="ch-msg me has-media">
+            <PendingMedia kind={pendingMedia.kind} url={pendingMedia.url} />
+          </div>
+        )}
         {typers.length > 0 && (
           <div className="ch-peer" aria-live="polite">
             <div className="ch-typing">
@@ -398,6 +536,16 @@ export default function Group() {
         {replyTo && <ReplyBar reply={replyTo} onCancel={() => setReplyTo(null)} />}
         {editing && <EditBar text={editing.original} onCancel={cancelEdit} />}
         <form className="ch-form" onSubmit={send}>
+          <button
+            type="button"
+            className="ch-ico"
+            aria-label="Send a photo or video"
+            disabled={!!editing || sendingMedia}
+            onClick={() => fileRef.current?.click()}
+          >
+            <i className="ti ti-photo" style={{ fontSize: 22 }}></i>
+          </button>
+          <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={onPickFile} />
           <textarea
             ref={inputRef}
             rows={1}
@@ -418,6 +566,10 @@ export default function Group() {
           </button>
         </form>
       </div>
+
+      {prep && <VideoPrep floating pct={prep.pct} onCancel={cancelPrep} />}
+      {picked && <MediaPreview picked={picked} busy={sendingMedia} onSend={() => sendMedia(picked)} onCancel={cancelPicked} />}
+      {viewing && <MediaViewer item={viewing} onClose={() => setViewing(null)} />}
 
       {showInfo && (
         <GroupInfo

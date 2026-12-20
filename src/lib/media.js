@@ -1,6 +1,7 @@
 import { supabase } from "./supabase.js";
 import { getUser } from "../utils/storage.js";
 import { chatError } from "./chat.js";
+import { sendGroupMedia } from "./groups.js";
 import { RAW_VIDEO_MAX, startShrink } from "./videoShrink.js";
 
 // Photos and videos in chats. Same limits as the database: 25 MB a file, videos up to one minute.
@@ -159,6 +160,24 @@ export async function sendUploaded(partnerId, upload, kind, replyId = null) {
     return { error: chatError(error), code: (error.message || "").trim() };
   }
   return { message: Array.isArray(data) ? data[0] : data };
+}
+
+// Same, but to a group. If it didn't get through, it is tried once more.
+export async function sendGroupUploaded(groupId, upload, kind, replyId = null) {
+  if (!getUser()?.id) return { error: "Log in first." };
+  let up = upload;
+  let result = await up.done;
+  if (result.error) {
+    up = startUpload(upload.file);
+    result = await up.done;
+    if (result.error) return { error: UPLOAD_FAILED };
+  }
+  const res = await sendGroupMedia(groupId, up.path, kind, replyId);
+  if (res.error) {
+    await supabase.storage.from(BUCKET).remove([up.path]); // don't leave a file with no message
+    return { error: res.error };
+  }
+  return { message: res.message };
 }
 
 // Uploads the file, then sends it as a message (both steps, one after the other)
