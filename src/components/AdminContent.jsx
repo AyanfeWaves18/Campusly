@@ -47,9 +47,16 @@ function Thumb({ kind, path, size = 96 }) {
   );
 }
 
+// How many reported or hidden posts and comments are waiting (shown as a number on the Content tab)
+export async function fetchContentCount() {
+  const [p, c] = await Promise.all([rpc("admin_posts"), rpc("admin_comments")]);
+  if (p.error || c.error) return 0;
+  return (p.data || []).length + (c.data || []).length;
+}
+
 /* The Content tab: posts and comments that people reported, or that were hidden after 3 reports.
    "Remove" deletes it for good. "Keep it" puts it back and clears the reports. */
-export default function AdminContent({ onPerson }) {
+export default function AdminContent({ onPerson, onCount }) {
   const toast = useToast();
   const [part, setPart] = useState("posts"); // posts | comments
   const [posts, setPosts] = useState(null);
@@ -71,6 +78,11 @@ export default function AdminContent({ onPerson }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Tell the tab how many are waiting, and keep it right as you remove or keep things
+  useEffect(() => {
+    if (posts && comments) onCount?.(posts.length + comments.length);
+  }, [posts, comments, onCount]);
 
   async function removePost(p) {
     setBusyId(p.id);

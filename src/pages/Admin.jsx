@@ -25,7 +25,7 @@ import {
 import AdminInvites from "../components/AdminInvites.jsx";
 import AdminGroups from "../components/AdminGroups.jsx";
 import AdminSchools from "../components/AdminSchools.jsx";
-import AdminContent from "../components/AdminContent.jsx";
+import AdminContent, { fetchContentCount } from "../components/AdminContent.jsx";
 import AdminPilot from "../components/AdminPilot.jsx";
 import "../components/Modals.css";
 import "./Inner.css";
@@ -255,6 +255,7 @@ export default function Admin() {
   const [personId, setPersonId] = useState(null);
   const [log, setLog] = useState(null);
   const [groupCount, setGroupCount] = useState(0); // reported groups
+  const [contentCount, setContentCount] = useState(0); // reported or hidden posts and comments
   const load = useCallback(async () => {
     const [s, e, r] = await Promise.all([
       fetchAdminStats(),
@@ -265,6 +266,7 @@ export default function Admin() {
     setEvents(e.events || []);
     setReports(r.reports || []);
     adminGroups("").then((g) => setGroupCount((g.rows || []).length));
+    fetchContentCount().then((count) => setContentCount(count));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -421,7 +423,10 @@ export default function Admin() {
           <button className={tab === "activity" ? "on" : ""} onClick={() => setTab("activity")}>Activity</button>
           <button className={tab === "invites" ? "on" : ""} onClick={() => setTab("invites")}>Invites</button>
           <button className={tab === "schools" ? "on" : ""} onClick={() => setTab("schools")}>Schools</button>
-          <button className={tab === "content" ? "on" : ""} onClick={() => setTab("content")}>Content</button>
+          <button className={tab === "content" ? "on" : ""} onClick={() => setTab("content")}>
+            Content
+            {contentCount > 0 && <span className="tab-count">{contentCount}</span>}
+          </button>
         </div>
 
                 {tab === "overview" && <AdminPilot />}
@@ -625,7 +630,7 @@ export default function Admin() {
         {tab === "groups" && <AdminGroups onPerson={setPersonId} onChanged={load} />}
 
         {tab === "schools" && <AdminSchools />}
-        {tab === "content" && <AdminContent onPerson={setPersonId} />}
+        {tab === "content" && <AdminContent onPerson={setPersonId} onCount={setContentCount} />}
 
         {/* ACTIVITY */}
         {tab === "activity" &&
