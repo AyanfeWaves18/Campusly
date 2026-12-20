@@ -4,13 +4,15 @@ import Avatar from "../components/Avatar.jsx";
 import GroupInfo from "../components/GroupInfo.jsx";
 import { BackIcon, SendIcon } from "../components/Icons.jsx";
 import { useToast } from "../components/Toast.jsx";
-import { ReplyBar, ReplyQuote, previewOf, useSwipeReply } from "../components/Reply.jsx";
+import { ReplyBar, ReplyQuote, previewOf } from "../components/Reply.jsx";
+import { EditBar, useMessageActions, withinEditTime } from "../components/MessageActions.jsx";
 import DayDivider, { sameDay } from "../components/DayDivider.jsx";
 import { clearDraft, getDraft, setDraft } from "../lib/drafts.js";
 import { getUser, isLoggedIn, load } from "../utils/storage.js";
 import { startPresence } from "../lib/presence.js";
 import { isOffline, useOnReconnect } from "../lib/online.js";
 import {
+  editGroupMessage,
   fetchGroupInfo,
   fetchGroupMessages,
   markGroupRead,
@@ -51,16 +53,26 @@ export default function Group() {
   const [tick, setTick] = useState(0); // goes up when the connection comes back, to ask again
 
   const [replyTo, setReplyTo] = useState(null); // the message you are answering
+  const [editing, setEditing] = useState(null); // the message you are changing: { id, original }
+  const draftBeforeEdit = useRef("");
 
   const endRef = useRef(null);
   const typingRef = useRef(null);
   const inputRef = useRef(null);
-  const swipe = useSwipeReply((m) => startReply(m));
+  // Swipe a message to reply, press and hold (phone) or right-click (computer) for the menu
+  const bindMessage = useMessageActions({
+    onReply: (m) => startReply(m),
+    onEdit: (m) => startEdit(m),
+    onCopied: () => toast("Copied"),
+    canCopy: (m) => !!m.body,
+    canEdit: (m) => m.sender_id === me?.id && !!m.body && withinEditTime(m.created_at),
+  });
 
   // Esc closes whatever is open first, then leaves the group
   const escRef = useRef(null);
   escRef.current = () => {
     if (showInfo) setShowInfo(false);
+    else if (editing) cancelEdit();
     else if (replyTo) setReplyTo(null);
     else navigate("/messages");
   };
@@ -73,7 +85,50 @@ export default function Group() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  function startEdit(m) {
+    if (!editing) draftBeforeEdit.current = text;
+    setReplyTo(null);
+    setEditing({ id: m.id, original: m.body });
+    setText(m.body);
+    setTimeout(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }, 0);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setText(draftBeforeEdit.current || "");
+  }
+
+  async function saveEdit() {
+    const t = text.trim().replace(/\n{3,}/g, "\n\n");
+    if (!t) {
+      toast("A message can't be empty", "err");
+      return;
+    }
+    if (t === editing.original) {
+      cancelEdit();
+      return;
+    }
+    if (sending) return;
+    setSending(true);
+    const res = await editGroupMessage(editing.id, t);
+    setSending(false);
+    if (res.error) {
+      toast(res.error, "err");
+      return;
+    }
+    const row = res.message;
+    setMessages((list) => list.map((x) => (x.id === row.id ? { ...x, body: row.body, edited_at: row.edited_at } : x)));
+    setEditing(null);
+    setText(draftBeforeEdit.current || "");
+  }
+
   function startReply(m) {
+    if (editing) cancelEdit();
     setReplyTo({
       id: m.id,
       name: m.sender_id === me?.id ? "yourself" : m.sender_name || "Unavailable account",
@@ -166,7 +221,12 @@ export default function Group() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, status]);
 
+  // Scroll down only when a new message arrives (not when an old one is edited or the list refreshes)
+  const lastSeen = useRef(null);
   useEffect(() => {
+    const last = messages[messages.length - 1]?.id ?? null;
+    if (last === lastSeen.current && typers.length === 0) return;
+    lastSeen.current = last;
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, typers.length]);
 
@@ -182,6 +242,7 @@ export default function Group() {
 
   function onType(e) {
     setText(e.target.value);
+    if (editing) return; // changing an old message: nothing to save as a draft or announce
     setDraft(`group:${id}`, e.target.value);
     typingRef.current?.send(!!e.target.value);
   }
@@ -205,6 +266,10 @@ export default function Group() {
 
   async function send(e) {
     e?.preventDefault();
+    if (editing) {
+      saveEdit();
+      return;
+    }
     const t = text.trim().replace(/\n{3,}/g, "\n\n");
     if (!t) {
       toast("Type a message first", "err");
@@ -297,7 +362,7 @@ export default function Group() {
           return (
             <Fragment key={m.id}>
               {newDay && <DayDivider ts={m.created_at} />}
-              <div className={`ch-msg ${isMine ? "me" : "them"} sw`} id={`m-${m.id}`} {...swipe(m, true)}>
+              <div className={`ch-msg ${isMine ? "me" : "them"} sw`} id={`m-${m.id}`} {...bindMessage(m, true)}>
                 {showName && (
                   <span className="gc-from">
                     {m.sender_name || "Unavailable account"}
@@ -306,7 +371,10 @@ export default function Group() {
                 )}
                 {m.reply_to && <ReplyQuote quote={quoteOf(m.reply_to)} />}
                 <span className="ch-text">{m.body}</span>
-                <span className="ch-meta">{clock(m.created_at)}</span>
+                <span className="ch-meta">
+                  {m.edited_at && <em className="ch-edited">edited</em>}
+                  {clock(m.created_at)}
+                </span>
               </div>
             </Fragment>
           );
@@ -328,6 +396,7 @@ export default function Group() {
 
       <div className="ch-tools">
         {replyTo && <ReplyBar reply={replyTo} onCancel={() => setReplyTo(null)} />}
+        {editing && <EditBar text={editing.original} onCancel={cancelEdit} />}
         <form className="ch-form" onSubmit={send}>
           <textarea
             ref={inputRef}

@@ -12,6 +12,8 @@ const ERRORS = {
   "invalid message": "Type a message first. Messages can be up to 500 characters.",
   slow_down: "You're sending messages too fast. Wait a moment and try again.",
   invalid: "Please check what you typed and try again.",
+  too_old: "You can only edit a message for 15 minutes after you send it.",
+  not_editable: "This kind of message can't be edited.",
 };
 
 function friendly(error) {
@@ -113,12 +115,22 @@ export async function reportGroup(id, reason) {
 }
 
 // Calls onInsert when anyone writes in the group. Returns a stop function.
+// Edit one of your own messages (text, within 15 minutes)
+export async function editGroupMessage(messageId, text) {
+  const r = await call("edit_group_message", { p_id: messageId, p_body: text });
+  return r.error ? { error: r.error } : { message: first(r.data) };
+}
 export function subscribeToGroup(id, onInsert) {
   const channel = supabase
     .channel(`group-${id}-${Date.now()}`)
     .on(
       "postgres_changes",
       { event: "INSERT", schema: "public", table: "group_messages", filter: `group_id=eq.${id}` },
+      () => onInsert()
+    )
+    .on(
+      "postgres_changes",
+      { event: "UPDATE", schema: "public", table: "group_messages", filter: `group_id=eq.${id}` },
       () => onInsert()
     )
     .subscribe();
