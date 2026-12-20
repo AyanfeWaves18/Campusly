@@ -1,6 +1,6 @@
 // CHANGE THIS to the email address students should write to
 export const SUPPORT_EMAIL = "campusly.support@gmail.com";
-export const LAST_UPDATED = "28 November 2026";
+export const LAST_UPDATED = "20 December 2026";
 
 export const PAGES = {
   terms: {
@@ -49,12 +49,16 @@ export const PAGES = {
         p: [
           "You own what you post, such as photos, your bio, messages and voice notes. You give Campusly permission to store it and show it inside the app so that the app can work, for example by showing your profile to other students on your campus.",
           "You promise that you have the right to post it, and that your photos show you. This permission ends when you delete the content or your account, apart from the copies we keep as described in our Privacy Policy.",
+          "Posts are public. Photos and videos you put in Posts, and the captions and comments on them, can be seen by everyone on Campusly, on every campus. Other students can like and comment on them, tag people, and share a post with their chats inside the app. Anyone who can see a post can also screenshot or save it, and we can't take back copies other people make. Only post what you are happy for strangers to see.",
+          "Comments on a post are public too. The person who wrote a comment and the person who owns the post can delete it. Nobody else can.",
+          "Anyone can report a post or a comment. A post that gets several reports is hidden automatically until we have looked at it. We may remove any post or comment that breaks these Terms.",
         ],
       },
       {
-        h: "6. Messages, voice notes and compliments",
+        h: "6. Messages, photos, videos, voice notes and compliments",
         p: [
           "Messages and voice notes can be seen by you and the person you are talking to. They are not end-to-end encrypted. We may access them when someone reports a conversation, to keep Campusly safe, or where the law requires.",
+          "Photos and videos you send in a chat or a group are kept in private storage and can be opened only by the people in that chat or group. Like messages, they are not end-to-end encrypted, and we may look at them when something is reported or where the law requires. The people who receive them can save or screenshot them, so only send what you are comfortable with. Please remember the rules in section 4: no nudity or sexually explicit content.",
           "Group messages can be seen by every member of that group, including students from other campuses. Groups can be public, so anyone on Campusly may be able to find a group and join it. Only share in a group what you are happy for all its members to read.",
           "Anonymous compliments use ready-made messages. The person who receives one can't see who sent it, but we can, and we will act on abuse.",
         ],
@@ -107,8 +111,10 @@ export const PAGES = {
         list: [
           "Account details: your name, email, phone number and password. Your password is kept in scrambled form by our login provider, and we can't read it. If you sign in with Google, Google gives us your name and email.",
           "Profile details: your university, gender, department, level, who you're interested in, what you're looking for, the departments you'd like to meet, your interests, bio, prompt answers and photos.",
-          "What you do in the app: likes, matches, messages and voice notes, whether messages were read, events you mark as going and invites, anonymous compliments you send or receive, and people you block or report.",
-          "Groups: the groups you create or join, your role in them, and the messages you post there.",
+          "What you do in the app: likes, matches, messages, photos, videos and voice notes, whether messages were read, events you mark as going and invites, anonymous compliments you send or receive, and people you block or report.",
+          "Groups: the groups you create or join, your role in them, and the messages, photos and videos you post there.",
+          "Posts: the photos and videos you post, their captions, and the likes, comments and tags on them. Posts are public (see section 4).",
+          "Your year in the app: once a year (from 14 December) the app can show you a Replay of your own activity, such as likes, matches, messages and posts. We work it out from what you did, show it only to you, and create the image on your phone. Nothing is shared unless you choose to share it.",
           "Notifications: if you turn them on, the address your browser or phone gives us so that we can send notifications to your device.",
           "Your age confirmation: when you confirmed you are 18 or older, and which version of the Terms you accepted. We do not ask for your date of birth.",
           "Technical data: your IP address and browser or device type, handled by our hosting and security providers so the app works and is protected from bots.",
@@ -131,6 +137,8 @@ export const PAGES = {
           "Other students on your campus can see your name, university, department, level, photos, bio, interests, prompt answers and what you are looking for. You can hide your profile from everyone, or from your own department, in Settings.",
           "Nobody else can see your email address or phone number.",
           "Messages and voice notes can be seen by you and the other person. They are not end-to-end encrypted, so our team can technically access them. We look at private messages only when a conversation is reported (a report saves the last 10 messages between the two people), where the law requires it, or to look into a serious safety concern.",
+          "Posts: anyone on Campusly, from any campus, can see your posts and their captions and comments, and can see your name and profile photo next to them. They can search for you in Posts and see all your posts on your profile. People can screenshot or save a post, and we can't take those copies back. You can delete your own posts at any time.",
+          "Photos and videos in chats and groups: only the people in that chat or group can open them. They are kept in private storage and opened with temporary links.",
           "Groups: everyone in a group can see the group's messages, and your name and university next to each message you post. Members can come from other campuses. Public groups can be found by anyone on Campusly, including their name, description and number of members. Our team can read a group's recent messages only after someone reports that group, and we keep a record each time we do.",
           "When you like someone, they can see that you did. If they choose \"Not now\", you are not told.",
           "Anonymous compliments show the message but not the sender. The first ready-made message mentions the sender's department. We can see who sent every compliment, and we use that only to deal with abuse.",
@@ -140,7 +148,7 @@ export const PAGES = {
       {
         h: "5. Companies that help us run Campusly",
         list: [
-          "Supabase: our database, login and file storage (photos and voice notes). Our data is stored in Ireland.",
+          "Supabase: our database, login and file storage (photos, videos and voice notes). Our data is stored in Ireland.",
           "Vercel: hosts the website.",
           "Cloudflare: a security check that tells humans from bots.",
           "Google: sign-in, if you choose it.",
@@ -155,8 +163,8 @@ export const PAGES = {
         h: "6. How long we keep it",
         list: [
           "Your account data stays until you delete your account.",
-          "When you delete your account, we delete your profile, photos, voice notes, likes, event plans and compliments.",
-          "Messages you sent stay where they were sent, because the other people in the conversation still need them. In a private chat, the other person keeps the messages. In a group, the messages stay in the group. After you delete your account they show as from an unavailable account, with no name or photo.",
+          "When you delete your account, we delete your profile, photos, voice notes, likes, event plans and compliments. We also delete the photos and videos you sent in chats and groups, and your posts with their files. A message that had a photo or video stays in the chat and says it was removed.",
+          "Text messages you sent stay where they were sent, because the other people in the conversation still need them. In a private chat, the other person keeps the messages. In a group, the messages stay in the group. After you delete your account they show as from an unavailable account, with no name or photo.",
           "We keep a record that an account existed: your campus, how you signed up, and when you signed up and deleted. It also holds a scrambled version of your email and phone number, made with a secret key that is stored separately from the database, so it can't be turned back into your real details. We use it to count registrations and to stop one email or phone number being used for two active accounts.",
           "Reports are kept for 12 months after we close them, then deleted automatically, even if an account is deleted. Reports that are still open are kept until we have looked at them.",
           "Our providers may keep backups for a short time before they are overwritten.",
@@ -210,7 +218,8 @@ export const PAGES = {
         list: [
           "Never share your password or any codes you receive.",
           "Be careful about sharing your home address, room number, class timetable or where you will be.",
-          "Anything you send can be saved or shared by the other person, including photos and voice notes.",
+          "Anything you send can be saved or shared by the other person, including photos, videos and voice notes.",
+          "Posts are public to everyone on Campusly, so keep your room number, timetable, ID card and other private details out of the background of photos and videos.",
         ],
       },
       {
@@ -230,6 +239,7 @@ export const PAGES = {
           "Blocking hides you from each other and removes any likes between you. They are not told.",
           "Reporting sends us the reason you choose and your recent messages with that person, so we can see what happened.",
           "You can also report a whole group from its info screen. We can then read that group's recent messages.",
+          "You can report a post or a comment too. A post with several reports is hidden until we have looked at it.",
           "We may remove content, limit features, or suspend or close accounts. We can't promise to answer every report personally, but we read them.",
         ],
       },
