@@ -1,6 +1,6 @@
 # Campusly
 
-> Campusly is a campus dating and social app for university students in Nigeria. Students meet people on their own campus (and, later, other campuses), like each other's profiles, match, and chat. It also has public Posts (photos and short videos), campus events, and anonymous compliments.
+> Campusly is a campus dating and social app for university students in Nigeria. Students meet people on their own campus (and, later, other campuses), like each other's profiles, match, and chat. It also has public Posts (photos and short videos), campus events, group chats and anonymous compliments.
 
 Campusly is a web app you can install on your phone from the browser. You need an account to use it, so the app's pages are not public. The pages below are the public ones.
 
@@ -11,8 +11,32 @@ Campusly is a web app you can install on your phone from the browser. You need a
 - [Privacy](https://campusly-psi.vercel.app/privacy): what data Campusly keeps and why
 - [Terms](https://campusly-psi.vercel.app/terms): the rules for using Campusly
 
+## Common questions
+
+**What is Campusly?**
+A campus dating app for university students. You meet people from your own campus, like their profiles, match, and chat. You can also share photos and short videos in Posts, join group chats and find campus events.
+
+**Who can use Campusly?**
+University students aged 18 and over. Everyone confirms they are 18 or older when they create an account.
+
+**Which universities is it for?**
+Campusly started at Crawford University in Ogun State, Nigeria. Students from other Nigerian universities can pick their school when they sign up. Seeing people from other campuses is coming as more students join.
+
+**How do I meet someone on Campusly?**
+Browse people on your campus, like a profile, and send a message. After a few messages the other person needs to like you back before the chat continues. When you both like each other it is a match.
+
+**Is it safe?**
+You can block or report anyone in one tap. Reports are reviewed by the Campusly team, and posts that get several reports are hidden automatically until they are reviewed. Read the Safety page for details and tips for meeting people in person.
+
+**What happens to my data?**
+You can delete your account at any time, and your photos, voice notes and chat media are removed with it. The Privacy page lists what is kept and why.
+
+**How do I contact Campusly?**
+Email campusly.support@gmail.com
+
 ## Facts
 
 - Started at Crawford University, Ogun State, Nigeria.
 - You must be 18 or older.
+- Works in the browser and can be installed on a phone like an app.
 - Support: campusly.support@gmail.com

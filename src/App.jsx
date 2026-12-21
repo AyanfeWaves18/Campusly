@@ -28,6 +28,7 @@ import AuthSync from "./components/AuthSync.jsx";
 import GlobalRefresh from "./components/GlobalRefresh.jsx";
 import InstallBanner from "./components/InstallApp.jsx";
 import { SUPPORT_EMAIL } from "./utils/legal.js";
+import SeoRoute from "./components/SeoRoute.jsx";
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -83,6 +84,7 @@ export default function App() {
       <Protect />
       <AuthSync />
       <ScrollToTop />
+      <SeoRoute />
       <GlobalRefresh onReload={() => setReloadKey((k) => k + 1)} />
       <Routes key={reloadKey}>
         <Route path="/" element={<LandingPage />} />
