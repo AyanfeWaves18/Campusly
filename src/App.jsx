@@ -16,6 +16,7 @@ import Chat from "./pages/Chat.jsx";
 import Group from "./pages/Group.jsx";
 import JoinGroup from "./pages/JoinGroup.jsx";
 import Events from "./pages/Events.jsx";
+import Wall from "./pages/Wall.jsx";
 import Profile from "./pages/Profile.jsx";
 import Settings from "./pages/Settings.jsx";
 import Admin from "./pages/Admin.jsx";
@@ -105,6 +106,7 @@ export default function App() {
         <Route path="/group/:id" element={<Group />} />
         <Route path="/join/:code" element={<JoinGroup />} />
         <Route path="/events" element={<Events />} />
+        <Route path="/wall" element={<Wall />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/admin" element={<Admin />} />

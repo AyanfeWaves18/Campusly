@@ -57,6 +57,7 @@ const PRIVATE_TITLES = {
   "/profile": "Your profile",
   "/settings": "Settings",
   "/admin": "Admin",
+  "/wall": "The Wall",
 };
 const PRIVATE_PREFIXES = {
   "/user/": "Profile",

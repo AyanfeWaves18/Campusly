@@ -47,25 +47,27 @@ function Thumb({ kind, path, size = 96 }) {
   );
 }
 
-// How many reported or hidden posts and comments are waiting (shown as a number on the Content tab)
+// How many reported or hidden posts, comments and Wall messages are waiting (shown as a number on the Content tab).
+// The Wall part is optional, so the Content tab still works before the Wall SQL has been run.
 export async function fetchContentCount() {
-  const [p, c] = await Promise.all([rpc("admin_posts"), rpc("admin_comments")]);
+  const [p, c, w] = await Promise.all([rpc("admin_posts"), rpc("admin_comments"), rpc("admin_wall_posts")]);
   if (p.error || c.error) return 0;
-  return (p.data || []).length + (c.data || []).length;
+  return (p.data || []).length + (c.data || []).length + (w.error ? 0 : (w.data || []).length);
 }
 
-/* The Content tab: posts and comments that people reported, or that were hidden after 3 reports.
+/* The Content tab: posts, comments and Wall messages that people reported, or that were hidden after 3 reports.
    "Remove" deletes it for good. "Keep it" puts it back and clears the reports. */
 export default function AdminContent({ onPerson, onCount }) {
   const toast = useToast();
-  const [part, setPart] = useState("posts"); // posts | comments
+  const [part, setPart] = useState("posts"); // posts | comments | wall
   const [posts, setPosts] = useState(null);
   const [comments, setComments] = useState(null);
+  const [wall, setWall] = useState([]);
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
 
   const load = useCallback(async () => {
-    const [p, c] = await Promise.all([rpc("admin_posts"), rpc("admin_comments")]);
+    const [p, c, w] = await Promise.all([rpc("admin_posts"), rpc("admin_comments"), rpc("admin_wall_posts")]);
     if (p.error || c.error) {
       setError("We couldn't load the reported content. Check that the admin SQL was run.");
       return;
@@ -73,6 +75,7 @@ export default function AdminContent({ onPerson, onCount }) {
     setError("");
     setPosts(p.data || []);
     setComments(c.data || []);
+    setWall(w.error ? [] : w.data || []);
   }, []);
 
   useEffect(() => {
@@ -81,8 +84,8 @@ export default function AdminContent({ onPerson, onCount }) {
 
   // Tell the tab how many are waiting, and keep it right as you remove or keep things
   useEffect(() => {
-    if (posts && comments) onCount?.(posts.length + comments.length);
-  }, [posts, comments, onCount]);
+    if (posts && comments) onCount?.(posts.length + comments.length + wall.length);
+  }, [posts, comments, wall, onCount]);
 
   async function removePost(p) {
     setBusyId(p.id);
@@ -136,6 +139,30 @@ export default function AdminContent({ onPerson, onCount }) {
     toast("Kept. Reports cleared.");
   }
 
+  async function removeWall(w) {
+    setBusyId(w.id);
+    const res = await rpc("admin_remove_wall_post", { p_post: w.id });
+    setBusyId(null);
+    if (res.error) {
+      toast("We couldn't remove that message.", "err");
+      return;
+    }
+    setWall((list) => list.filter((x) => x.id !== w.id));
+    toast("Message removed");
+  }
+
+  async function keepWall(w) {
+    setBusyId(w.id);
+    const res = await rpc("admin_restore_wall_post", { p_post: w.id });
+    setBusyId(null);
+    if (res.error) {
+      toast("We couldn't do that.", "err");
+      return;
+    }
+    setWall((list) => list.filter((x) => x.id !== w.id));
+    toast("Kept. Reports cleared.");
+  }
+
   if (error) {
     return (
       <div className="empty">
@@ -148,7 +175,8 @@ export default function AdminContent({ onPerson, onCount }) {
   }
   if (posts === null) return <p className="pg-note">Loading...</p>;
 
-  const list = part === "posts" ? posts : comments;
+  const list = part === "posts" ? posts : part === "comments" ? comments : wall;
+  const noun = part === "posts" ? "post" : part === "comments" ? "comment" : "message";
 
   return (
     <>
@@ -161,16 +189,22 @@ export default function AdminContent({ onPerson, onCount }) {
           Comments
           {comments.length > 0 && <span className="tab-count">{comments.length}</span>}
         </button>
+        <button className={part === "wall" ? "on" : ""} onClick={() => setPart("wall")}>
+          Wall
+          {wall.length > 0 && <span className="tab-count">{wall.length}</span>}
+        </button>
       </div>
       <p className="pg-note">
-        Reported {part}, most reported first. Anything reported by 3 different people is already hidden from everyone.
+        Reported {part === "wall" ? "Wall messages" : part}, most reported first. Anything reported by 3 different people
+        is already hidden from everyone.
+        {part === "wall" && " Wall messages are anonymous to students. Only you can see who wrote one, so use it only to stop abuse."}
       </p>
 
       {list.length === 0 && (
         <div className="empty">
           <i className="ti ti-flag-off"></i>
           <h3>Nothing reported</h3>
-          <p>When someone reports a {part === "posts" ? "post" : "comment"}, it shows up here.</p>
+          <p>When someone reports a {noun}, it shows up here.</p>
         </div>
       )}
 
@@ -227,6 +261,28 @@ export default function AdminContent({ onPerson, onCount }) {
                 busy={busyId === c.id}
                 onGo={() => removeComment(c)}
               />
+            </div>
+          </div>
+        ))}
+
+      {part === "wall" &&
+        wall.map((w) => (
+          <div className="ev-card" key={w.id}>
+            <span className={`ad-pill ${w.hidden_at ? "open" : ""}`}>
+              {w.hidden_at ? "Hidden" : "Visible"} · {plural(w.report_count, "report")}
+            </span>
+            <div className="ev-meta" style={{ marginTop: 6 }}>
+              Written by {w.author_name || "a deleted account"}
+              {w.author_uni ? ` · ${w.author_uni}` : ""} · {formatWhen(new Date(w.created_at).getTime())}
+            </div>
+            <p style={{ margin: "8px 0", overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>"{w.body}"</p>
+            {w.reasons?.length > 0 && <div className="ev-meta">Reasons: {[...new Set(w.reasons)].join(", ")}</div>}
+            <div className="ad-row-actions">
+              {w.author_name && (
+                <button className="ad-small" onClick={() => onPerson?.(w.user_id)}>View {w.author_name}</button>
+              )}
+              <button className="ad-small" disabled={busyId === w.id} onClick={() => keepWall(w)}>Keep it</button>
+              <Sure label="Remove message" sure="Tap again to remove" busy={busyId === w.id} onGo={() => removeWall(w)} />
             </div>
           </div>
         ))}

@@ -82,6 +82,8 @@ const ACTIONS = {
   restore_post: "kept a reported post by",
   remove_comment: "removed a comment by",
   restore_comment: "kept a reported comment by",
+  remove_wall_post: "removed a Wall message by",
+restore_wall_post: "kept a reported Wall message by",
 };
 
 /* One person: their details, photos, and the suspend button */

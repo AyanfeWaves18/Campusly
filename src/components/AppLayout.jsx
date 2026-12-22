@@ -161,6 +161,7 @@ export default function AppLayout({ children }) {
             <button onClick={() => setTheme(toggleTheme())} aria-label="Switch light or dark mode">
               <i className={`ti ${theme === "dark" ? "ti-sun" : "ti-moon"}`}></i>
             </button>
+            <Link to="/wall" aria-label="The Wall (anonymous messages)"><i className="ti ti-ghost"></i></Link>
             <Link to="/settings" data-tour="settings" aria-label="Account settings"><i className="ti ti-settings"></i></Link>
           </div>
         </header>

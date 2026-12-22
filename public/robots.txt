@@ -18,6 +18,7 @@ Disallow: /events
 Disallow: /profile
 Disallow: /settings
 Disallow: /admin
+Disallow: /wall
 Disallow: /login
 Disallow: /signup
 Disallow: /forgot
