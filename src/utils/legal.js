@@ -1,6 +1,6 @@
 // CHANGE THIS to the email address students should write to
 export const SUPPORT_EMAIL = "campusly.support@gmail.com";
-export const LAST_UPDATED = "20 December 2026";
+export const LAST_UPDATED = "22 December 2026";
 
 export const PAGES = {
   terms: {
@@ -39,6 +39,7 @@ export const PAGES = {
           "post or send nudity or sexually explicit photos, messages or voice notes",
           "ask people for money, run scams, or advertise products, services or other apps",
           "share another person's private messages, photos or details without their permission",
+          "name, expose or target a specific person in a Wall message, or post links, phone numbers or @names there",
           "use Campusly to stalk or find someone who doesn't want to be found",
           "copy, scrape or collect profiles, or try to break, overload or bypass Campusly's security or limits",
           "break the law or your university's rules",
@@ -52,6 +53,7 @@ export const PAGES = {
           "Posts are public. Photos and videos you put in Posts, and the captions and comments on them, can be seen by everyone on Campusly, on every campus. Other students can like and comment on them, tag people, and share a post with their chats inside the app. Anyone who can see a post can also screenshot or save it, and we can't take back copies other people make. Only post what you are happy for strangers to see.",
           "Comments on a post are public too. The person who wrote a comment and the person who owns the post can delete it. Nobody else can.",
           "Anyone can report a post or a comment. A post that gets several reports is hidden automatically until we have looked at it. We may remove any post or comment that breaks these Terms.",
+          "The Wall is for short anonymous messages. Every message on the Wall can be read by everyone on Campusly, on every campus, and other students can like and report it. Your name and photo are not shown next to it. Anonymous only means other students can't see who wrote it. We can see who wrote a message that has been reported, we use that only to deal with abuse, and we may have to share it where the law requires. You can delete your own messages at any time. A Wall message that gets several reports is hidden until we have looked at it, and we may remove any message that breaks these Terms. Wall messages may not contain links, phone numbers or @names.",
         ],
       },
       {
@@ -114,6 +116,7 @@ export const PAGES = {
           "What you do in the app: likes, matches, messages, photos, videos and voice notes, whether messages were read, events you mark as going and invites, anonymous compliments you send or receive, and people you block or report.",
           "Groups: the groups you create or join, your role in them, and the messages, photos and videos you post there.",
           "Posts: the photos and videos you post, their captions, and the likes, comments and tags on them. Posts are public (see section 4).",
+          "The Wall: the anonymous messages you write, the messages you like, and the Wall messages you report. We store which account wrote each message, so we can deal with abuse, but other students never see it.",
           "Your year in the app: once a year (from 14 December) the app can show you a Replay of your own activity, such as likes, matches, messages and posts. We work it out from what you did, show it only to you, and create the image on your phone. Nothing is shared unless you choose to share it.",
           "Notifications: if you turn them on, the address your browser or phone gives us so that we can send notifications to your device.",
           "Your age confirmation: when you confirmed you are 18 or older, and which version of the Terms you accepted. We do not ask for your date of birth.",
@@ -138,6 +141,7 @@ export const PAGES = {
           "Nobody else can see your email address or phone number.",
           "Messages and voice notes can be seen by you and the other person. They are not end-to-end encrypted, so our team can technically access them. We look at private messages only when a conversation is reported (a report saves the last 10 messages between the two people), where the law requires it, or to look into a serious safety concern.",
           "Posts: anyone on Campusly, from any campus, can see your posts and their captions and comments, and can see your name and profile photo next to them. They can search for you in Posts and see all your posts on your profile. People can screenshot or save a post, and we can't take those copies back. You can delete your own posts at any time.",
+          "The Wall: anyone on Campusly, from any campus, can read Wall messages and like or report them. They are shown with no name or photo. Our team can see who wrote a message only when it has been reported or hidden, and we use that only to deal with abuse. Nobody else can see who wrote a message, and other students can't see who liked or reported one. If someone on your blocked list wrote a message, you won't see it.",
           "Photos and videos in chats and groups: only the people in that chat or group can open them. They are kept in private storage and opened with temporary links.",
           "Groups: everyone in a group can see the group's messages, and your name and university next to each message you post. Members can come from other campuses. Public groups can be found by anyone on Campusly, including their name, description and number of members. Our team can read a group's recent messages only after someone reports that group, and we keep a record each time we do.",
           "When you like someone, they can see that you did. If they choose \"Not now\", you are not told.",
@@ -163,7 +167,7 @@ export const PAGES = {
         h: "6. How long we keep it",
         list: [
           "Your account data stays until you delete your account.",
-          "When you delete your account, we delete your profile, photos, voice notes, likes, event plans and compliments. We also delete the photos and videos you sent in chats and groups, and your posts with their files. A message that had a photo or video stays in the chat and says it was removed.",
+          "When you delete your account, we delete your profile, photos, voice notes, likes, event plans and compliments. We also delete the photos and videos you sent in chats and groups, your posts with their files, and your Wall messages. A message that had a photo or video stays in the chat and says it was removed.",
           "Text messages you sent stay where they were sent, because the other people in the conversation still need them. In a private chat, the other person keeps the messages. In a group, the messages stay in the group. After you delete your account they show as from an unavailable account, with no name or photo.",
           "We keep a record that an account existed: your campus, how you signed up, and when you signed up and deleted. It also holds a scrambled version of your email and phone number, made with a secret key that is stored separately from the database, so it can't be turned back into your real details. We use it to count registrations and to stop one email or phone number being used for two active accounts.",
           "Reports are kept for 12 months after we close them, then deleted automatically, even if an account is deleted. Reports that are still open are kept until we have looked at them.",
@@ -247,6 +251,13 @@ export const PAGES = {
         h: "Anonymous compliments",
         p: [
           "Compliments use ready-made messages and the sender stays hidden from the person who receives them. If one makes you uncomfortable, tap Report. You never find out who sent it, but we can see, and we can act.",
+        ],
+      },
+      {
+        h: "The Wall",
+        p: [
+          "The Wall is anonymous to other students, but it is public: everyone on Campusly can read it. Don't post anything that would put you at risk, and never write a person's name, room, phone number or other details there.",
+          "If a message is about you, targets someone, or makes you uncomfortable, tap the three dots on it and choose Report. We can see who wrote a reported message and we can act. A message with several reports is hidden until we have looked at it. You can delete your own messages at any time.",
         ],
       },
       {
