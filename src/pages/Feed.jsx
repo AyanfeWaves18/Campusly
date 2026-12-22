@@ -12,6 +12,7 @@ import { completeness } from "../utils/data.js";
 import { levels, genders } from "../utils/options.js";
 import FilterPicker from "../components/FilterPicker.jsx";
 import Posts from "../components/Posts.jsx";
+import Stories from "../components/Stories.jsx";
 import { allDepartments, departmentsFor } from "../utils/departments.js";
 import { UNIVERSITIES } from "../utils/universities.js";
 import { fetchPeople, fetchMyOpen, setOtherCampuses } from "../lib/people.js";
@@ -252,6 +253,8 @@ export default function Feed() {
 
         <NotifyBanner />
         <ReplayEntry />
+
+        <Stories refreshKey={seed} />
 
         <div className="pt-tabs">
           <button className={tab === "campuses" ? "on" : ""} onClick={() => pickTab("campuses")}>
