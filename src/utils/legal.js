@@ -1,6 +1,6 @@
 // CHANGE THIS to the email address students should write to
 export const SUPPORT_EMAIL = "campusly.support@gmail.com";
-export const LAST_UPDATED = "22 December 2026";
+export const LAST_UPDATED = "23 December 2026";
 
 export const PAGES = {
   terms: {
@@ -40,6 +40,7 @@ export const PAGES = {
           "ask people for money, run scams, or advertise products, services or other apps",
           "share another person's private messages, photos or details without their permission",
           "name, expose or target a specific person in a Wall message, or post links, phone numbers or @names there",
+          "use a story, or a comment under a story, to harass, expose or target someone, or put links, phone numbers or @names in it",
           "use Campusly to stalk or find someone who doesn't want to be found",
           "copy, scrape or collect profiles, or try to break, overload or bypass Campusly's security or limits",
           "break the law or your university's rules",
@@ -54,6 +55,7 @@ export const PAGES = {
           "Comments on a post are public too. The person who wrote a comment and the person who owns the post can delete it. Nobody else can.",
           "Anyone can report a post or a comment. A post that gets several reports is hidden automatically until we have looked at it. We may remove any post or comment that breaks these Terms.",
           "The Wall is for short anonymous messages. Every message on the Wall can be read by everyone on Campusly, on every campus, and other students can like and report it. Your name and photo are not shown next to it. Anonymous only means other students can't see who wrote it. We can see who wrote a message that has been reported, we use that only to deal with abuse, and we may have to share it where the law requires. You can delete your own messages at any time. A Wall message that gets several reports is hidden until we have looked at it, and we may remove any message that breaks these Terms. Wall messages may not contain links, phone numbers or @names.",
+          "Stories are photos, short videos or text that stop being visible 24 hours after you post them. Everyone on Campusly, on every campus, can watch your story and like or comment on it, except people who have blocked you or whom you have blocked. Comments under a story are public to everyone who can watch it. You can see who watched your story, who liked it and who commented. You can delete your story at any time, and you can delete any comment under it. Anyone who can watch a story can also screenshot or record it, and we can't take back copies other people make. A story or comment that gets several reports is hidden until we have looked at it, and we may remove any story or comment that breaks these Terms. Story text and comments may not contain links, phone numbers or @names.",
         ],
       },
       {
@@ -117,6 +119,7 @@ export const PAGES = {
           "Groups: the groups you create or join, your role in them, and the messages, photos and videos you post there.",
           "Posts: the photos and videos you post, their captions, and the likes, comments and tags on them. Posts are public (see section 4).",
           "The Wall: the anonymous messages you write, the messages you like, and the Wall messages you report. We store which account wrote each message, so we can deal with abuse, but other students never see it.",
+          "Stories: the photos, videos and text you put in a story, its caption, who watched it, and the likes and comments on it, including the ones you give to other people's stories.",
           "Your year in the app: once a year (from 14 December) the app can show you a Replay of your own activity, such as likes, matches, messages and posts. We work it out from what you did, show it only to you, and create the image on your phone. Nothing is shared unless you choose to share it.",
           "Notifications: if you turn them on, the address your browser or phone gives us so that we can send notifications to your device.",
           "Your age confirmation: when you confirmed you are 18 or older, and which version of the Terms you accepted. We do not ask for your date of birth.",
@@ -142,6 +145,7 @@ export const PAGES = {
           "Messages and voice notes can be seen by you and the other person. They are not end-to-end encrypted, so our team can technically access them. We look at private messages only when a conversation is reported (a report saves the last 10 messages between the two people), where the law requires it, or to look into a serious safety concern.",
           "Posts: anyone on Campusly, from any campus, can see your posts and their captions and comments, and can see your name and profile photo next to them. They can search for you in Posts and see all your posts on your profile. People can screenshot or save a post, and we can't take those copies back. You can delete your own posts at any time.",
           "The Wall: anyone on Campusly, from any campus, can read Wall messages and like or report them. They are shown with no name or photo. Our team can see who wrote a message only when it has been reported or hidden, and we use that only to deal with abuse. Nobody else can see who wrote a message, and other students can't see who liked or reported one. If someone on your blocked list wrote a message, you won't see it.",
+          "Stories: anyone on Campusly, from any campus, can watch your story for 24 hours, see your name and profile photo next to it, and read the comments under it. Only you can see the list of who watched it, which shows each person's name and photo, and who liked it. When you watch someone's story, they can see that you did, with your name and photo. Story photos and videos are kept in private storage and opened with temporary links. People can screenshot or record a story, and we can't take those copies back. Our team can look at a story only after it has been reported or hidden. People you block can't see your stories, and you can't see theirs.",
           "Photos and videos in chats and groups: only the people in that chat or group can open them. They are kept in private storage and opened with temporary links.",
           "Groups: everyone in a group can see the group's messages, and your name and university next to each message you post. Members can come from other campuses. Public groups can be found by anyone on Campusly, including their name, description and number of members. Our team can read a group's recent messages only after someone reports that group, and we keep a record each time we do.",
           "When you like someone, they can see that you did. If they choose \"Not now\", you are not told.",
@@ -167,7 +171,8 @@ export const PAGES = {
         h: "6. How long we keep it",
         list: [
           "Your account data stays until you delete your account.",
-          "When you delete your account, we delete your profile, photos, voice notes, likes, event plans and compliments. We also delete the photos and videos you sent in chats and groups, your posts with their files, and your Wall messages. A message that had a photo or video stays in the chat and says it was removed.",
+          "When you delete your account, we delete your profile, photos, voice notes, likes, event plans and compliments. We also delete the photos and videos you sent in chats and groups, your posts with their files, your stories with their files, your story likes and comments, and your Wall messages. A message that had a photo or video stays in the chat and says it was removed.",
+          "A story stops being visible 24 hours after you post it. We delete the story and its file the next time you open Campusly after that, or straight away if you delete it, and the likes, comments, list of who watched and notifications about it go with it. If you don't open Campusly again, nobody can open the story, and it is deleted when you next open the app or delete your account.",
           "Text messages you sent stay where they were sent, because the other people in the conversation still need them. In a private chat, the other person keeps the messages. In a group, the messages stay in the group. After you delete your account they show as from an unavailable account, with no name or photo.",
           "We keep a record that an account existed: your campus, how you signed up, and when you signed up and deleted. It also holds a scrambled version of your email and phone number, made with a secret key that is stored separately from the database, so it can't be turned back into your real details. We use it to count registrations and to stop one email or phone number being used for two active accounts.",
           "Reports are kept for 12 months after we close them, then deleted automatically, even if an account is deleted. Reports that are still open are kept until we have looked at them.",
@@ -258,6 +263,13 @@ export const PAGES = {
         p: [
           "The Wall is anonymous to other students, but it is public: everyone on Campusly can read it. Don't post anything that would put you at risk, and never write a person's name, room, phone number or other details there.",
           "If a message is about you, targets someone, or makes you uncomfortable, tap the three dots on it and choose Report. We can see who wrote a reported message and we can act. A message with several reports is hidden until we have looked at it. You can delete your own messages at any time.",
+        ],
+      },
+      {
+        h: "Stories",
+        p: [
+          "Stories are public to everyone on Campusly and disappear after 24 hours, but anyone can screenshot or record one. Only share what you are happy for strangers to see. You can see who watched your story, and they can see that you watched theirs.",
+          "If a story, or a comment under it, targets someone or makes you uncomfortable, tap the three dots and choose Report. A story or comment with several reports is hidden until we have looked at it. You can delete your own story at any time, and you can delete any comment under your story.",
         ],
       },
       {
