@@ -83,8 +83,27 @@ const ACTIONS = {
   remove_comment: "removed a comment by",
   restore_comment: "kept a reported comment by",
   remove_wall_post: "removed a Wall message by",
-restore_wall_post: "kept a reported Wall message by",
+  restore_wall_post: "kept a reported Wall message by",
+  remove_story: "removed a story by",
+  restore_story: "kept a reported story by",
+  remove_story_comment: "removed a story comment by",
+  restore_story_comment: "kept a reported story comment by",
 };
+
+// For these, the saved detail is the content that was removed, not a reason, so it isn't shown as "Reason"
+const NO_REASON = [
+  "remove_photo",
+  "remove_post",
+  "restore_post",
+  "remove_comment",
+  "restore_comment",
+  "remove_wall_post",
+  "restore_wall_post",
+  "remove_story",
+  "restore_story",
+  "remove_story_comment",
+  "restore_story_comment",
+];
 
 /* One person: their details, photos, and the suspend button */
 function PersonSheet({ id, onClose, onChanged }) {
@@ -257,7 +276,7 @@ export default function Admin() {
   const [personId, setPersonId] = useState(null);
   const [log, setLog] = useState(null);
   const [groupCount, setGroupCount] = useState(0); // reported groups
-  const [contentCount, setContentCount] = useState(0); // reported or hidden posts and comments
+  const [contentCount, setContentCount] = useState(0); // reported or hidden posts, comments, Wall messages and stories
   const load = useCallback(async () => {
     const [s, e, r] = await Promise.all([
       fetchAdminStats(),
@@ -656,7 +675,7 @@ export default function Admin() {
                     <b>{a.detail}</b>
                   )}
                 </p>
-                {a.target_id && !["remove_photo", "remove_post", "restore_post", "remove_comment", "restore_comment"].includes(a.action) && a.detail && (
+                {a.target_id && !NO_REASON.includes(a.action) && a.detail && (
                   <p className="ev-meta">Reason: {a.detail}</p>
                 )}
               </div>
