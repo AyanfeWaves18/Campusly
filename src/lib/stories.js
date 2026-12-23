@@ -55,6 +55,13 @@ export async function fetchStoriesOf(userId) {
   };
 }
 
+// Story likes and comments for the Notifications page. If this isn't set up yet, the page just shows the post ones.
+export async function fetchStoryNotifications(before = null, limit = 30) {
+  const { data, error } = await supabase.rpc("my_story_notifications", { p_before: before, p_limit: limit });
+  if (error) return { error: "Couldn't load story notifications." };
+  return { items: data || [] };
+}
+
 // Fire and forget: a failed "seen" mark should never get in the way of watching
 export function markViewed(id) {
   supabase.rpc("view_story", { p_story: id }).then(() => {}, () => {});

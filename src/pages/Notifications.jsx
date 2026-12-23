@@ -5,6 +5,7 @@ import SharedPost from "../components/SharedPost.jsx";
 import { useToast } from "../components/Toast.jsx";
 import { loadPhotoUrls } from "../lib/photos.js";
 import { postUrl } from "../lib/posts.js";
+import { bgFor, fetchStoryNotifications, storyUrls } from "../lib/stories.js";
 import { isOffline, useOnReconnect } from "../lib/online.js";
 import {
   fetchNotifications,
@@ -37,10 +38,23 @@ const TEXT = {
   post_like: "liked your post",
   comment_like: "liked your comment",
   comment: "commented on your post",
+  story_like: "liked your story",
+  story_comment: "commented on your story",
   reply: "replied to your comment",
   mention_comment: "mentioned you in a comment",
   mention_post: "mentioned you in a post",
 };
+
+// Post notifications and story notifications come from two lists. They are put together here, newest first.
+// If the story list can't be loaded (for example it isn't set up yet), the post ones still show.
+async function fetchAll(before) {
+  const [a, b] = await Promise.all([fetchNotifications(before, PAGE), fetchStoryNotifications(before, PAGE)]);
+  if (a.error) return a;
+  const merged = [...a.items, ...(b.error ? [] : b.items)]
+    .sort((x, y) => new Date(y.created_at) - new Date(x.created_at))
+    .slice(0, PAGE);
+  return { items: merged };
+}
 
 export default function Notifications() {
   const toast = useToast();
@@ -53,6 +67,8 @@ export default function Notifications() {
   const [busyMore, setBusyMore] = useState(false);
   const [photos, setPhotos] = useState({});
   const [openPost, setOpenPost] = useState(null);
+  const [storyPics, setStoryPics] = useState({});
+  const askedStory = useRef(new Set());
   const asked = useRef(new Set());
   const toastRef = useRef(toast); // keeps the loader steady even if toast changes
   toastRef.current = toast;
@@ -63,7 +79,7 @@ export default function Notifications() {
   const load = useCallback(async (quiet = false) => {
     if (quiet) setRefreshing(true);
     else setLoading(true);
-    const res = await fetchNotifications(null, PAGE);
+    const res = await fetchAll(null);
     setRefreshing(false);
     if (res.error) {
       // With no connection, whatever is on screen stays (or the loading shapes keep showing)
@@ -111,10 +127,29 @@ export default function Notifications() {
       .catch(() => {});
   }, [items]);
 
+  // Small pictures for story rows (story files are private, so they need a temporary link)
+  useEffect(() => {
+    const need = [...new Set(items.filter((n) => n.story_path && !askedStory.current.has(n.story_path)).map((n) => n.story_path))];
+    if (!need.length) return;
+    need.forEach((p) => askedStory.current.add(p));
+    storyUrls(need)
+      .then((map) => setStoryPics((cur) => ({ ...cur, ...map })))
+      .catch(() => {});
+  }, [items]);
+
+  // Tapping a row opens the post, or your story (with its comments if it was a comment)
+  function openRow(n) {
+    if (n.story_id) {
+      navigate(`/feed?mystory=${n.story_id}${n.kind === "story_comment" ? "&open=comments" : ""}`);
+    } else {
+      setOpenPost(n.post_id);
+    }
+  }
+
   async function loadMore() {
     if (busyMore || !items.length) return;
     setBusyMore(true);
-    const res = await fetchNotifications(items[items.length - 1].created_at, PAGE);
+    const res = await fetchAll(items[items.length - 1].created_at);
     setBusyMore(false);
     if (res.error) {
       toast(res.error, "err");
@@ -159,7 +194,7 @@ export default function Notifications() {
           ) : items.length === 0 ? (
             <div className="nf-empty">
               <i className="ti ti-bell"></i>
-              <p>Nothing yet. When someone likes, comments on or tags you in a post, you'll see it here.</p>
+              <p>Nothing yet. When someone likes, comments on or tags you in a post, or likes or comments on your story, you'll see it here.</p>
             </div>
           ) : (
             <>
@@ -177,15 +212,26 @@ export default function Notifications() {
                     >
                       {photo ? <img src={photo} alt="" /> : n.actor_name?.[0] || "?"}
                     </button>
-                    <button className="nf-body" onClick={() => setOpenPost(n.post_id)}>
+                    <button className="nf-body" onClick={() => openRow(n)}>
                       <span className="nf-text">
                         <b>{n.actor_name || "Someone"}</b> {TEXT[n.kind] || "did something"}
                         <i>{ago(n.created_at)}</i>
                       </span>
                       {n.comment_body && <span className="nf-snip">{n.comment_body}</span>}
                     </button>
-                    <button className="nf-thumb" onClick={() => setOpenPost(n.post_id)} aria-label="Open the post">
-                      {n.post_kind === "video" ? (
+                    <button className="nf-thumb" onClick={() => openRow(n)} aria-label={n.story_id ? "Open your story" : "Open the post"}>
+                      {n.story_id ? (
+                        n.story_kind === "text" ? (
+                          <span style={{ display: "block", width: "100%", height: "100%", background: bgFor(n.story_bg) }}></span>
+                        ) : n.story_kind === "video" ? (
+                          <>
+                            <video src={`${storyPics[n.story_path] || ""}#t=0.1`} preload="metadata" muted playsInline />
+                            <i className="ti ti-player-play-filled"></i>
+                          </>
+                        ) : storyPics[n.story_path] ? (
+                          <img src={storyPics[n.story_path]} alt="" loading="lazy" />
+                        ) : null
+                      ) : n.post_kind === "video" ? (
                         <>
                           <video src={`${postUrl(n.post_path)}#t=0.1`} preload="metadata" muted playsInline />
                           <i className="ti ti-player-play-filled"></i>
