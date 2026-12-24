@@ -21,7 +21,7 @@ import SharedPost from "../components/SharedPost.jsx";
 import { likePerson } from "../lib/likes.js";
 import { loadVoiceUrls, sendVoiceNote } from "../lib/voice.js";
 import { discardUpload, loadMediaUrls, prepareChatFile, sendUploaded, startUpload } from "../lib/media.js";
-import { worthShrinking } from "../lib/videoShrink.js";
+import { QUIET_MS, worthShrinking } from "../lib/videoShrink.js";
 import VideoPrep from "../components/VideoPrep.jsx";
 import { fetchInvitesWith, respondToInvite, subscribeToInvites } from "../lib/invites.js";
 import { fetchPresence, startPresence, subscribeToPresence } from "../lib/presence.js";
@@ -155,6 +155,7 @@ export default function Chat() {
   pickedRef.current = picked;
   const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }
   const prepJob = useRef(null);
+  const preparing = useRef(false); // a picked file is being got ready (the message only shows if it takes a while)
   useEffect(() => () => prepJob.current?.cancel(), []);
   // Leaving the chat with a photo still waiting in the preview removes its upload
   useEffect(() => () => discardUpload(pickedRef.current?.upload), []);
@@ -671,18 +672,24 @@ export default function Chat() {
   async function onPickFile(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || !canSend || sendingMedia || prep) return;
-    if (worthShrinking(file) && (file.type || "").startsWith("video/")) setPrep({ pct: 0 });
+    if (!file || !canSend || sendingMedia || preparing.current) return;
+    preparing.current = true;
+    // Shrinking is quiet. The "Shrinking" message only shows if it is still going after a moment.
+    let lastPct = 0;
+    const bigVideo = (file.type || "").startsWith("video/") && worthShrinking(file);
+    const showTimer = bigVideo ? setTimeout(() => setPrep({ pct: lastPct }), QUIET_MS) : null;
     const res = await prepareChatFile(file, {
       onProgress: (p) => {
-        const pct = Math.round(p * 100);
-        setPrep((x) => (x && x.pct !== pct ? { pct } : x));
+        lastPct = Math.round(p * 100);
+        setPrep((x) => (x && x.pct !== lastPct ? { pct: lastPct } : x));
       },
       onHandle: (job) => {
         prepJob.current = job;
       },
     });
+    clearTimeout(showTimer);
     prepJob.current = null;
+    preparing.current = false;
     setPrep(null);
     if (res.cancelled) return;
     if (res.error) {

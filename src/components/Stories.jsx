@@ -7,7 +7,7 @@ import { loadPhotoUrls } from "../lib/photos.js";
 import { useBackClose } from "../lib/backClose.js";
 import { getUser } from "../utils/storage.js";
 import { prepareStoryPhoto, prepareStoryVideo } from "../lib/storyMedia.js";
-import { worthShrinking } from "../lib/videoShrink.js";
+import { QUIET_MS, worthShrinking } from "../lib/videoShrink.js";
 import {
   STORY_BGS,
   addStoryComment,
@@ -106,13 +106,19 @@ function Composer({ onClose, onDone }) {
     e.target.value = "";
     if (!file) return;
     setBusy(true);
-    setPct(kind === "video" && worthShrinking(file) ? 0 : null);
+    setPct(null);
+    // Shrinking is quiet. The bar only shows if it is still going after a moment.
+    let last = 0;
+    const showTimer = kind === "video" && worthShrinking(file) ? setTimeout(() => setPct(last), QUIET_MS) : null;
     try {
       const p =
         kind === "image"
           ? await prepareStoryPhoto(file)
           : await prepareStoryVideo(file, {
-              onProgress: (v) => setPct(Math.round(v * 100)),
+              onProgress: (v) => {
+                last = Math.round(v * 100);
+                setPct((cur) => (cur === null ? cur : last));
+              },
               onHandle: (job) => {
                 jobRef.current = job;
               },
@@ -125,6 +131,7 @@ function Composer({ onClose, onDone }) {
     } catch (err) {
       toast(err.message || "Couldn't use that file.", "err");
     }
+    clearTimeout(showTimer);
     jobRef.current = null;
     setPct(null);
     setBusy(false);

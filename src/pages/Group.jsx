@@ -12,7 +12,7 @@ import DayDivider, { sameDay } from "../components/DayDivider.jsx";
 import { clearDraft, getDraft, setDraft } from "../lib/drafts.js";
 import { getUser, isLoggedIn, load } from "../utils/storage.js";
 import { discardUpload, loadMediaUrls, prepareChatFile, sendGroupUploaded, startUpload } from "../lib/media.js";
-import { worthShrinking } from "../lib/videoShrink.js";
+import { QUIET_MS, worthShrinking } from "../lib/videoShrink.js";
 import { startPresence } from "../lib/presence.js";
 import { isOffline, useOnReconnect } from "../lib/online.js";
 import {
@@ -68,6 +68,7 @@ export default function Group() {
   pickedRef.current = picked;
   const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }
   const prepJob = useRef(null);
+  const preparing = useRef(false); // a picked file is being got ready (the message only shows if it takes a while)
   const [pendingMedia, setPendingMedia] = useState(null); // on its way: { kind, url }
   const [viewing, setViewing] = useState(null); // open full screen
   const fileRef = useRef(null);
@@ -293,18 +294,24 @@ export default function Group() {
   async function onPickFile(e) {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file || sendingMedia || prep || editing) return;
-    if (worthShrinking(file) && (file.type || "").startsWith("video/")) setPrep({ pct: 0 });
+    if (!file || sendingMedia || preparing.current || editing) return;
+    preparing.current = true;
+    // Shrinking is quiet. The "Shrinking" message only shows if it is still going after a moment.
+    let lastPct = 0;
+    const bigVideo = (file.type || "").startsWith("video/") && worthShrinking(file);
+    const showTimer = bigVideo ? setTimeout(() => setPrep({ pct: lastPct }), QUIET_MS) : null;
     const res = await prepareChatFile(file, {
       onProgress: (p) => {
-        const pct = Math.round(p * 100);
-        setPrep((x) => (x && x.pct !== pct ? { pct } : x));
+        lastPct = Math.round(p * 100);
+        setPrep((x) => (x && x.pct !== lastPct ? { pct: lastPct } : x));
       },
       onHandle: (job) => {
         prepJob.current = job;
       },
     });
+    clearTimeout(showTimer);
     prepJob.current = null;
+    preparing.current = false;
     setPrep(null);
     if (res.cancelled) return;
     if (res.error) {

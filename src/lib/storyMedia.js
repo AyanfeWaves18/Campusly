@@ -53,7 +53,7 @@ export async function prepareStoryVideo(file, opts = {}) {
   const ext = VIDEO_EXT[file?.type];
   if (!ext) throw new Error("That video type isn't supported. Use an MP4 or MOV video.");
   const mb = (n) => Math.round(n / 1024 / 1024);
-  if (file.size > RAW_VIDEO_MAX) throw new Error(`That video is too big (${mb(RAW_VIDEO_MAX)} MB at most). Try a shorter one.`);
+  if (file.size > RAW_VIDEO_MAX) throw new Error("That video is too big. Try a shorter one.");
   const seconds = await new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const v = document.createElement("video");

@@ -17,7 +17,7 @@ import {
 import AuthorAvatar from "./AuthorAvatar.jsx";
 import PostingBanner from "./PostingBanner.jsx";
 import VideoPrep from "./VideoPrep.jsx";
-import { RAW_VIDEO_MAX, startShrink, worthShrinking } from "../lib/videoShrink.js";
+import { QUIET_MS, RAW_VIDEO_MAX, startShrink, worthShrinking } from "../lib/videoShrink.js";
 import { startPosting } from "../lib/postingQueue.js";
 import Comments from "./Comments.jsx";
 import ShareSheet from "./ShareSheet.jsx";
@@ -666,7 +666,8 @@ function NewPost({ onClose, onStarted }) {
   const [seconds, setSeconds] = useState(0);
   const tagger = useMentionInput();
   const [recording, setRecording] = useState(false);
-  const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }
+  const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }. It only shows if this takes a while.
+  const [getting, setGetting] = useState(false); // a video is being got ready (the Post button waits)
   const prepJob = useRef(null);
   useBackClose(onClose);
 
@@ -679,14 +680,19 @@ function NewPost({ onClose, onStarted }) {
   }
 
   async function take(f, knownSeconds) {
-    if (!f || prep) return;
+    if (!f || prep || getting) return;
     if (!isAllowedType(f)) {
       toast("That file type isn't supported. Use JPG, PNG, WebP, GIF, MP4, WebM or MOV.", "err");
       return;
     }
     const limit = kindOf(f) === "video" ? RAW_VIDEO_MAX : MAX_BYTES;
     if (f.size > limit) {
-      toast(`That file is ${Math.round(f.size / 1024 / 1024)} MB. The limit is ${limit / 1024 / 1024} MB.`, "err");
+      toast(
+        kindOf(f) === "video"
+          ? "That video is too big. Try a shorter one."
+          : `That file is ${Math.round(f.size / 1024 / 1024)} MB. The limit is ${limit / 1024 / 1024} MB.`,
+        "err"
+      );
       return;
     }
     const url = URL.createObjectURL(f);
@@ -704,15 +710,20 @@ function NewPost({ onClose, onStarted }) {
     let out = f;
     let outUrl = url;
     if (kindOf(f) === "video" && worthShrinking(f)) {
-      setPrep({ pct: 0 });
+      // Quiet: the "Shrinking" message only shows if this is still going after a moment
+      setGetting(true);
+      let lastPct = 0;
+      const showTimer = setTimeout(() => setPrep({ pct: lastPct }), QUIET_MS);
       const job = startShrink(f, (p) => {
-        const pct = Math.round(p * 100);
-        setPrep((x) => (x && x.pct !== pct ? { pct } : x));
+        lastPct = Math.round(p * 100);
+        setPrep((x) => (x && x.pct !== lastPct ? { pct: lastPct } : x));
       });
       prepJob.current = job;
       const r = await job.promise;
+      clearTimeout(showTimer);
       prepJob.current = null;
       setPrep(null);
+      setGetting(false);
       if (r.cancelled) {
         URL.revokeObjectURL(url);
         return;
@@ -753,7 +764,7 @@ function NewPost({ onClose, onStarted }) {
       <div className="pc-top">
         <button className="pc-cancel" onClick={onClose}>Cancel</button>
         <b>New post</b>
-        <button className="pc-post" onClick={submit} disabled={!file || !!prep}>Post</button>
+        <button className="pc-post" onClick={submit} disabled={!file || !!prep || getting}>Post</button>
       </div>
 
       <div className="pc-body">

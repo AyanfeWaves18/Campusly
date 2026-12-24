@@ -6,8 +6,12 @@
 const SKIP_UNDER = 6 * 1024 * 1024; // small videos aren't worth the trouble
 const TARGET_SHORT_SIDE = 720; // 720p class: 720 x 1280 for a phone held upright
 
-// The biggest original video we'll try to shrink (a minute of 4K can be 300 MB)
-export const RAW_VIDEO_MAX = 300 * 1024 * 1024;
+// The biggest original video we'll try to shrink. A minute of 4K is a few hundred MB, so this is only
+// a safety net: in practice people can pick any video they have. The 1 minute length limit still applies.
+export const RAW_VIDEO_MAX = 4 * 1024 * 1024 * 1024;
+
+// A shrink that finishes within this time is silent. Only a slower one shows a "shrinking" message.
+export const QUIET_MS = 1500;
 
 // Will picking this file lead to a real shrink (so the "getting ready" bar is worth showing)?
 export function worthShrinking(file) {

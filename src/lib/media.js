@@ -87,7 +87,7 @@ export async function prepareChatFile(file, opts = {}) {
     return { error: "That file type isn't supported. Send a photo or a video (JPG, PNG, WebP, GIF, MP4, WebM or MOV)." };
   }
   if (mime.startsWith("video/")) {
-    if (file.size > RAW_VIDEO_MAX) return { error: `That video is over ${RAW_VIDEO_MAX / 1024 / 1024} MB. Try a shorter one.` };
+    if (file.size > RAW_VIDEO_MAX) return { error: "That video is too big. Try a shorter one." };
     const url = URL.createObjectURL(file);
     const seconds = await videoLength(url);
     URL.revokeObjectURL(url);
