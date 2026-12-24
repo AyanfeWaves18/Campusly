@@ -14,7 +14,7 @@ export const PUBLIC_PAGES = {
   "/": {
     title: "Campusly: Campus Dating App for University Students",
     description:
-      "Campusly is a campus dating app for university students in Nigeria. Meet people on your campus and beyond, match, chat, share posts and find events.",
+      "Campusly is a campus dating app for university students in Nigeria. Meet people on your campus and beyond, match, chat, share posts and stories, find events.",
     social:
       "Campusly is where university students meet, match and chat, on their own campus and across others.",
     about: "Campusly home page",

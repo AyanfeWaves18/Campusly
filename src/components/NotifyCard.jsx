@@ -18,7 +18,7 @@ const ROWS = [
   ["messages", "Messages and voice notes"],
   ["compliments", "Anonymous compliments"],
   ["events", "Event invites"],
-  ["posts", "Likes, comments and tags on your posts"],
+  ["posts", "Likes, comments and tags on your posts and stories"],
 ];
 
 function errorText(code) {

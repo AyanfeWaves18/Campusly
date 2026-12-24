@@ -11,7 +11,7 @@ import { PullIndicator, usePullToRefresh } from "../components/PullToRefresh.jsx
 const steps = [
   { icon: "ti-school", color: "#7F77DD", title: "1. Pick your campus", text: "Choose your university and join in a minute." },
   { icon: "ti-user-circle", color: "#D85A30", title: "2. Build your profile", text: "Department, level, interests." },
-  { icon: "ti-heart", color: "#D4537E", title: "3. Match and talk", text: "Scroll, match, chat." },
+  { icon: "ti-heart", color: "#D4537E", title: "3. Match and talk", text: "Scroll, match, chat. Share posts and stories too." },
 ];
 
 const features = [

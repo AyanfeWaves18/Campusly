@@ -1,6 +1,6 @@
 # Campusly
 
-> Campusly is a campus dating and social app for university students in Nigeria. Students meet people on their own campus (and, later, other campuses), like each other's profiles, match, and chat. It also has public Posts (photos and short videos), campus events, group chats and anonymous compliments.
+> Campusly is a campus dating and social app for university students in Nigeria. Students meet people on their own campus (and, later, other campuses), like each other's profiles, match, and chat. It also has public Posts (photos and short videos), Stories that disappear after 24 hours, an anonymous Wall, campus events, group chats and anonymous compliments.
 
 Campusly is a web app you can install on your phone from the browser. You need an account to use it, so the app's pages are not public. The pages below are the public ones.
 
@@ -14,7 +14,7 @@ Campusly is a web app you can install on your phone from the browser. You need a
 ## Common questions
 
 **What is Campusly?**
-A campus dating app for university students. You meet people from your own campus, like their profiles, match, and chat. You can also share photos and short videos in Posts, join group chats and find campus events.
+A campus dating app for university students. You meet people from your own campus, like their profiles, match, and chat. You can also share photos and short videos in Posts, add Stories that disappear after 24 hours, read the anonymous Wall, join group chats and find campus events.
 
 **Who can use Campusly?**
 University students aged 18 and over. Everyone confirms they are 18 or older when they create an account.
@@ -25,11 +25,17 @@ Campusly started at Crawford University in Ogun State, Nigeria. Students from ot
 **How do I meet someone on Campusly?**
 Browse people on your campus, like a profile, and send a message. After a few messages the other person needs to like you back before the chat continues. When you both like each other it is a match.
 
+**What are Stories?**
+Stories are photos, short videos or text on a coloured background that disappear after 24 hours. Everyone on Campusly can see them except people you have blocked, and they can like and comment. You can see who viewed your own story.
+
+**What is the Wall?**
+The Wall is for short anonymous messages. Everyone on Campusly can read them and like or report them, and no name or photo is shown. Links, phone numbers and @names are not allowed. The Campusly team can see who wrote a message only when it has been reported, and uses that only to deal with abuse.
+
 **Is it safe?**
-You can block or report anyone in one tap. Reports are reviewed by the Campusly team, and posts that get several reports are hidden automatically until they are reviewed. Read the Safety page for details and tips for meeting people in person.
+You can block or report anyone in one tap. Reports are reviewed by the Campusly team, and posts, stories and Wall messages that get several reports are hidden automatically until they are reviewed. Read the Safety page for details and tips for meeting people in person.
 
 **What happens to my data?**
-You can delete your account at any time, and your photos, voice notes and chat media are removed with it. The Privacy page lists what is kept and why.
+You can delete your account at any time, and your photos, voice notes, posts, stories, Wall messages and chat media are removed with it. The Privacy page lists what is kept and why.
 
 **How do I contact Campusly?**
 Email campusly.support@gmail.com

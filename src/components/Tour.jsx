@@ -34,12 +34,17 @@ const steps = [
   {
     icon: "ti-sparkles",
     title: "Welcome to Campusly",
-    text: "A quick 30-second look around, so you know where everything is.",
+    text: "A quick look around, so you know where everything is.",
   },
   {
     target: "feed",
     title: "Your feed",
     text: "Scroll through people on your campus. Use Filters to narrow by department or level, and tap Like on anyone you'd like to meet.",
+  },
+  {
+    target: "feed",
+    title: "Stories and Posts",
+    text: "Stories sit at the top of your feed and disappear after 24 hours. Add yours from the row, and swipe up on your own story to see who watched. Switch to Posts for public photos and videos from every campus.",
   },
   {
     target: "events",
@@ -52,6 +57,11 @@ const steps = [
     text: "Anyone who likes you shows up here. Like them back and it's a match.",
   },
   {
+    target: "notifications",
+    title: "Notifications",
+    text: "Likes, comments and tags on your posts and stories land here, so you never miss a reply.",
+  },
+  {
     target: "messages",
     title: "Messages",
     text: "Chat with your matches by text or voice note. People who wrote first wait under message requests.",
@@ -62,9 +72,14 @@ const steps = [
     text: "Add photos, a bio and prompts. A fuller profile gets noticed more.",
   },
   {
+    target: "wall",
+    title: "The Wall",
+    text: "The ghost icon opens the Wall: short anonymous messages that everyone on Campusly can read. Your name and photo are never shown, and anything that crosses the line can be reported.",
+  },
+  {
     target: "settings",
     title: "Settings and safety",
-    text: "Privacy switches live here, like hiding your online status. You can block or report anyone from their profile or chat.",
+    text: "Privacy switches live here, like hiding your online status, and you choose which notifications you get. You can block or report anyone from their profile or chat.",
   },
 ];
 
