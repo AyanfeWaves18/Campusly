@@ -172,6 +172,33 @@
 .st-pick button:disabled {
   opacity: 0.5;
 }
+.st-shrink {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  color: rgba(255, 255, 255, 0.85);
+}
+.st-shrink-bar {
+  width: 100%;
+  height: 6px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.st-shrink-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--purple), var(--pink));
+  transition: width 0.2s;
+}
+.st-pick .st-shrink-cancel {
+  padding: 6px 14px;
+  background: none;
+  font-size: 0.9rem;
+  text-decoration: underline;
+}
 .st-prev {
   flex: 1;
   min-height: 0;

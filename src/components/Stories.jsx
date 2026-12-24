@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useToast } from "./Toast.jsx";
 import { reportReasons } from "../utils/options.js";
 import { loadPhotoUrls } from "../lib/photos.js";
 import { useBackClose } from "../lib/backClose.js";
 import { getUser } from "../utils/storage.js";
 import { prepareStoryPhoto, prepareStoryVideo } from "../lib/storyMedia.js";
+import { worthShrinking } from "../lib/videoShrink.js";
 import {
   STORY_BGS,
   addStoryComment,
@@ -91,23 +93,40 @@ function Composer({ onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const photoInput = useRef(null);
   const videoInput = useRef(null);
+  const [pct, setPct] = useState(null); // shows while a big video is being shrunk
+  const jobRef = useRef(null);
   useBackClose(onClose);
 
   useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
+  // Closing the screen stops a shrink that is still running
+  useEffect(() => () => jobRef.current?.cancel(), []);
 
   async function chosen(e, kind) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     setBusy(true);
+    setPct(kind === "video" && worthShrinking(file) ? 0 : null);
     try {
-      const p = kind === "image" ? await prepareStoryPhoto(file) : await prepareStoryVideo(file);
-      setPrepared(p);
-      setPreview(URL.createObjectURL(p.blob));
-      setMode(kind === "image" ? "photo" : "video");
+      const p =
+        kind === "image"
+          ? await prepareStoryPhoto(file)
+          : await prepareStoryVideo(file, {
+              onProgress: (v) => setPct(Math.round(v * 100)),
+              onHandle: (job) => {
+                jobRef.current = job;
+              },
+            });
+      if (!p.cancelled) {
+        setPrepared(p);
+        setPreview(URL.createObjectURL(p.blob));
+        setMode(kind === "image" ? "photo" : "video");
+      }
     } catch (err) {
       toast(err.message || "Couldn't use that file.", "err");
     }
+    jobRef.current = null;
+    setPct(null);
     setBusy(false);
   }
 
@@ -144,7 +163,15 @@ function Composer({ onClose, onDone }) {
           <button disabled={busy} onClick={() => photoInput.current?.click()}><i className="ti ti-photo"></i> Photo</button>
           <button disabled={busy} onClick={() => videoInput.current?.click()}><i className="ti ti-video"></i> Video (up to 30 seconds)</button>
           <button disabled={busy} onClick={() => setMode("text")}><i className="ti ti-typography"></i> Text on a colour</button>
-          {busy && <small>Getting your file ready...</small>}
+          {busy && pct !== null ? (
+            <div className="st-shrink" role="status">
+              <span>Shrinking your video... {pct}%</span>
+              <div className="st-shrink-bar"><i style={{ width: `${pct}%` }}></i></div>
+              <button type="button" className="st-shrink-cancel" onClick={() => jobRef.current?.cancel()}>Cancel</button>
+            </div>
+          ) : (
+            busy && <small>Getting your file ready...</small>
+          )}
           <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => chosen(e, "image")} />
           <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => chosen(e, "video")} />
         </div>
@@ -470,7 +497,7 @@ function CommentsSheet({ story, photos, askPhotos, onClose, onCount }) {
 }
 
 /* ============================== Watching stories ============================== */
-function Viewer({ queue, start, photos, askPhotos, onClose }) {
+function Viewer({ queue, start, intent, photos, askPhotos, onClose }) {
   const toast = useToast();
   const [qi, setQi] = useState(start);
   const [stories, setStories] = useState(null);
@@ -480,9 +507,10 @@ function Viewer({ queue, start, photos, askPhotos, onClose }) {
   const [holding, setHolding] = useState(false);
   const [sheet, setSheet] = useState(null); // comments | viewers | menu
   const [muted, setMuted] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [readyId, setReadyId] = useState(null); // the story whose file has loaded
   const videoRef = useRef(null);
   const gesture = useRef(null);
+  const intentRef = useRef(intent || null); // "open this story, maybe with its comments", used once
   const sheetRef = useRef(null);
   sheetRef.current = sheet;
   const me = getUser() || {};
@@ -494,6 +522,7 @@ function Viewer({ queue, start, photos, askPhotos, onClose }) {
 
   const who = queue[qi];
   const story = stories?.[idx];
+  const ready = !!story && (story.kind === "text" || readyId === story.id);
 
   // Load the stories of the person on screen
   useEffect(() => {
@@ -501,7 +530,6 @@ function Viewer({ queue, start, photos, askPhotos, onClose }) {
     setStories(null);
     setIdx(0);
     setProgress(0);
-    setReady(false);
     (async () => {
       const res = await fetchStoriesOf(who.user_id);
       if (!alive) return;
@@ -512,7 +540,11 @@ function Viewer({ queue, start, photos, askPhotos, onClose }) {
       }
       const first = res.stories.findIndex((s) => !s.seen_by_me && who.user_id !== me.id);
       setStories(res.stories);
-      setIdx(first > 0 ? first : 0);
+      const want = intentRef.current;
+      intentRef.current = null;
+      const wanted = want ? res.stories.findIndex((s) => s.id === want.story) : -1;
+      setIdx(wanted >= 0 ? wanted : first > 0 ? first : 0);
+      if (wanted >= 0 && want.sheet === "comments") setSheet("comments");
       const got = await storyUrls(res.stories.map((s) => s.path));
       if (alive) setUrls((u) => ({ ...u, ...got }));
     })();
@@ -548,7 +580,6 @@ function Viewer({ queue, start, photos, askPhotos, onClose }) {
   useEffect(() => {
     if (!story) return;
     setProgress(0);
-    setReady(story.kind === "text");
     if (who.user_id !== me.id && !story.seen_by_me) {
       markViewed(story.id);
       setStories((list) => list.map((s) => (s.id === story.id ? { ...s, seen_by_me: true } : s)));
@@ -655,7 +686,7 @@ function Viewer({ queue, start, photos, askPhotos, onClose }) {
         onPointerLeave={() => gesture.current && cancel()}
         style={story?.kind === "text" ? { background: bgFor(story.bg) } : undefined}
       >
-        {story?.kind === "image" && url && <img className="st-media" src={url} alt="" draggable={false} onLoad={() => setReady(true)} onError={() => { toast("Couldn't load this photo.", "err"); next(); }} />}
+        {story?.kind === "image" && url && <img key={story.id} className="st-media" src={url} alt="" draggable={false} onLoad={() => setReadyId(story.id)} onError={() => { toast("Couldn't load this photo.", "err"); next(); }} />}
         {story?.kind === "video" && url && (
           <video
             key={story.id}
@@ -665,7 +696,7 @@ function Viewer({ queue, start, photos, askPhotos, onClose }) {
             playsInline
             autoPlay
             muted={muted}
-            onLoadedData={() => setReady(true)}
+            onLoadedData={() => setReadyId(story.id)}
             onTimeUpdate={(e) => e.currentTarget.duration && setProgress(e.currentTarget.currentTime / e.currentTarget.duration)}
             onEnded={next}
             onError={() => { toast("Couldn't play this video.", "err"); next(); }}
@@ -730,6 +761,10 @@ export default function Stories({ refreshKey = 0 }) {
   const [photos, askPhotos] = usePhotos();
   const [composing, setComposing] = useState(false);
   const [watching, setWatching] = useState(null); // index in the row
+  const [intent, setIntent] = useState(null);
+  const [deep, setDeep] = useState(null);
+  const loc = useLocation();
+  const nav = useNavigate();
   const toastRef = useRef(toast);
   toastRef.current = toast;
 
@@ -746,6 +781,28 @@ export default function Stories({ refreshKey = 0 }) {
   useEffect(() => {
     cleanupExpiredStories();
   }, []);
+
+  // A notification (in the app or on the phone) opens your story: /feed?mystory=<id>&open=comments
+  useEffect(() => {
+    const q = new URLSearchParams(loc.search);
+    const id = q.get("mystory");
+    if (!id) return;
+    setDeep({ story: id, sheet: q.get("open") === "comments" ? "comments" : null });
+    q.delete("mystory");
+    q.delete("open");
+    const rest = q.toString();
+    nav(loc.pathname + (rest ? `?${rest}` : ""), { replace: true });
+  }, [loc.search, loc.pathname, nav]);
+  useEffect(() => {
+    if (!deep || rows === null) return;
+    if (rows.some((r) => r.is_mine)) {
+      setIntent(deep);
+      setWatching(0); // your own story is always first
+    } else {
+      toastRef.current("That story has ended.");
+    }
+    setDeep(null);
+  }, [deep, rows]);
   useEffect(() => {
     load();
   }, [load, refreshKey]);
@@ -802,10 +859,12 @@ export default function Stories({ refreshKey = 0 }) {
         <Viewer
           queue={queue}
           start={watching}
+          intent={intent}
           photos={photos}
           askPhotos={askPhotos}
           onClose={() => {
             setWatching(null);
+            setIntent(null);
             load();
           }}
         />
