@@ -1,0 +1,221 @@
+/* Posts with several photos or videos: swipe through them */
+
+.pm {
+  position: relative;
+}
+.pm-track {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.pm-track::-webkit-scrollbar {
+  display: none;
+}
+.pm-slide {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+}
+.pm-slide > * {
+  width: 100%;
+}
+.pm-far {
+  min-height: 240px;
+}
+.pm-count {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.pm-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 20px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+.pm-nav.prev {
+  left: 8px;
+}
+.pm-nav.next {
+  right: 8px;
+}
+@media (hover: none) {
+  .pm-nav {
+    display: none; /* phones just swipe */
+  }
+}
+.pm-dots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 0 2px;
+}
+.pm-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.25;
+  transition: width 0.2s, opacity 0.2s;
+}
+.pm-dots i.on {
+  width: 16px;
+  opacity: 1;
+  background: linear-gradient(90deg, #7c4dff, #ff3d81);
+}
+
+/* The little "more than one" mark on a grid picture or a shared post */
+.up-cell,
+.sp-thumb {
+  position: relative;
+}
+.pm-multi {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+.pm-multi i {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pm-multi i::before,
+.pm-multi i::after {
+  content: "";
+  position: absolute;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6));
+}
+.pm-multi i::before {
+  top: 0;
+  right: 0;
+}
+.pm-multi i::after {
+  bottom: 0;
+  left: 0;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+/* The new-post screen: the row of picked photos and videos */
+.pm-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 0 4px;
+  scrollbar-width: none;
+}
+.pm-strip::-webkit-scrollbar {
+  display: none;
+}
+.pm-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid transparent;
+}
+.pm-thumb.on {
+  border-color: #7c4dff;
+}
+.pm-thumbpick {
+  all: unset;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.pm-thumbpick img,
+.pm-thumbpick video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #000;
+}
+.pm-thumbplay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-35%, -50%);
+  border-left: 10px solid #fff;
+  border-top: 6px solid transparent;
+  border-bottom: 6px solid transparent;
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6));
+}
+.pm-thumbx {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 12px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pm-thumbadd {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  border: 2px dashed rgba(128, 128, 128, 0.55);
+  background: transparent;
+  color: inherit;
+  font-size: 22px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pm-thumbadd:disabled {
+  opacity: 0.5;
+}
+.pm-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  opacity: 0.65;
+}

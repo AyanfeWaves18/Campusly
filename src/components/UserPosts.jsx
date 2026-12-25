@@ -6,6 +6,7 @@ import { useBackClose } from "../lib/backClose.js";
 import ShareSheet from "./ShareSheet.jsx";
 import { fetchUserPosts, toggleLike } from "../lib/posts.js";
 import "./UserPosts.css";
+import "./PostMedia.css";
 
 const PAGE = 24;
 
@@ -120,15 +121,16 @@ export default function UserPosts({ userId }) {
         <>
           <div className="up-grid">
             {posts.map((p) => (
-              <button className="up-cell" key={p.id} onClick={() => setOpenId(p.id)} aria-label={p.kind === "video" ? "Open video" : "Open photo"}>
+              <button className="up-cell" key={p.id} onClick={() => setOpenId(p.id)} aria-label={p.media?.length > 1 ? `Open post with ${p.media.length} photos and videos` : p.kind === "video" ? "Open video" : "Open photo"}>
                 {p.kind === "video" ? (
                   <>
                     <video src={`${p.url}#t=0.1`} preload="metadata" muted playsInline />
-                    <span className="up-badge"><i className="ti ti-player-play-filled"></i></span>
+                    {!(p.media?.length > 1) && <span className="up-badge"><i className="ti ti-player-play-filled"></i></span>}
                   </>
                 ) : (
                   <img src={p.url} alt={p.caption || "Photo"} loading="lazy" />
                 )}
+                {p.media?.length > 1 && <span className="pm-multi" aria-hidden="true"><i></i></span>}
               </button>
             ))}
           </div>

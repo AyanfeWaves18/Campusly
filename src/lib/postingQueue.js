@@ -24,7 +24,7 @@ function drop(id) {
   emit(jobs.filter((j) => j.id !== id));
 }
 
-// Keep the file and the toast out of the snapshot React sees
+// Keep the files and the toast out of the snapshot React sees
 const secret = new Map();
 
 function offline() {
@@ -34,10 +34,15 @@ function offline() {
 async function run(id) {
   const hold = secret.get(id);
   if (!hold) return;
-  patch(id, { state: "sending", error: "" });
+  patch(id, { state: "sending", error: "", done: 0 });
   let res;
   try {
-    res = await createPost(hold.input);
+    res = await createPost({
+      ...hold.input,
+      onProgress: (done) => {
+        if (jobs.some((j) => j.id === id)) patch(id, { done });
+      },
+    });
   } catch {
     res = { error: "Something went wrong while posting." };
   }
@@ -59,12 +64,20 @@ async function run(id) {
   hold.toast(error, "err");
 }
 
+const isVideoFile = (f) => /^video\//.test(f?.type || "") || /\.(mp4|webm|mov)$/i.test(f?.name || "");
+
+// input: { items: [{ file, seconds }, ...], caption, mentions }   (a single { file, seconds } still works)
 export function startPosting(input, toast) {
   const id = ++counter;
-  const isVideo = /^video\//.test(input.file?.type || "") || /\.(mp4|webm|mov)$/i.test(input.file?.name || "");
-  secret.set(id, { input, toast });
-  const thumb = !isVideo && input.file ? URL.createObjectURL(input.file) : "";
-  emit([...jobs, { id, state: "sending", error: "", isVideo, thumb, caption: input.caption || "" }]);
+  const items = input.items && input.items.length ? input.items : input.file ? [{ file: input.file, seconds: input.seconds }] : [];
+  const firstPhoto = items.find((it) => it.file && !isVideoFile(it.file));
+  const isVideo = !!items[0] && isVideoFile(items[0].file);
+  secret.set(id, { input: { ...input, items }, toast });
+  const thumb = firstPhoto ? URL.createObjectURL(firstPhoto.file) : "";
+  emit([
+    ...jobs,
+    { id, state: "sending", error: "", isVideo, thumb, caption: input.caption || "", count: items.length, done: 0 },
+  ]);
   run(id);
   return id;
 }

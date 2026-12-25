@@ -5,6 +5,7 @@ import { reportReasons } from "../utils/options.js";
 import { blockPerson } from "../lib/blocks.js";
 import {
   MAX_BYTES,
+  MAX_ITEMS,
   MAX_SECONDS,
   deletePost,
   fetchPosts,
@@ -28,6 +29,7 @@ import { slowNotice } from "../lib/slow.js";
 import { isOffline, useOnReconnect, useOnline } from "../lib/online.js";
 import "./Modals.css";
 import "./Posts.css";
+import "./PostMedia.css";
 import "./DoubleTap.css";
 
 const PAGE = 20;
@@ -319,12 +321,70 @@ export function ImageViewer({ post, onClose }) {
   );
 }
 
+/* ---------- Several photos or videos in one post: swipe through them ---------- */
+function MediaSlides({ media, caption, slide, onSlide, onPhoto, onDoubleTap }) {
+  const track = useRef(null);
+  const raf = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+
+  function onScroll() {
+    cancelAnimationFrame(raf.current);
+    raf.current = requestAnimationFrame(() => {
+      const el = track.current;
+      if (!el || !el.clientWidth) return;
+      const i = Math.max(0, Math.min(media.length - 1, Math.round(el.scrollLeft / el.clientWidth)));
+      if (i !== slide) onSlide(i);
+    });
+  }
+
+  function go(i) {
+    const el = track.current;
+    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: "smooth" });
+  }
+
+  return (
+    <div className="pm">
+      <div className="pm-track" ref={track} onScroll={onScroll}>
+        {media.map((m, i) => (
+          <div className="pm-slide" key={m.path || m.url} role="group" aria-label={`${i + 1} of ${media.length}`}>
+            {m.kind === "video" ? (
+              Math.abs(i - slide) > 1 ? (
+                <div className="pm-far"></div> // far away: nothing is loaded until you get close
+              ) : (
+                <VideoPlayer src={m.url} onDoubleTap={onDoubleTap} />
+              )
+            ) : (
+              <button className="pt-imgbtn" onClick={() => onPhoto(m.url)} aria-label="View photo full screen. Double tap to like">
+                <img src={m.url} alt={caption || `Photo ${i + 1}`} loading="lazy" />
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+      <span className="pm-count" aria-hidden="true">{slide + 1}/{media.length}</span>
+      {slide > 0 && (
+        <button className="pm-nav prev" onClick={() => go(slide - 1)} aria-label="Previous">
+          <i className="ti ti-chevron-left"></i>
+        </button>
+      )}
+      {slide < media.length - 1 && (
+        <button className="pm-nav next" onClick={() => go(slide + 1)} aria-label="Next">
+          <i className="ti ti-chevron-right"></i>
+        </button>
+      )}
+    </div>
+  );
+}
+
 /* ---------- One post ---------- */
 export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare }) {
   const navigate = useNavigate();
   const [a, b] = colorFor(post.user_id);
   const [burst, setBurst] = useState(0); // goes up with every double tap, to play the heart again
   const photoTap = useRef(null);
+  const [slide, setSlide] = useState(0); // which photo or video of a multi-media post is showing
+  const media = post.media?.length ? post.media : [{ kind: post.kind, url: post.url }];
+  const many = media.length > 1;
   useEffect(() => () => clearTimeout(photoTap.current), []);
 
   // Double tap likes the post (it never takes a like away) and a heart pops up
@@ -334,7 +394,7 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare
   }
 
   // One tap on a photo opens it full screen, but only after a short wait, in case a second tap follows
-  function photoClick() {
+  function photoClick(url) {
     if (photoTap.current) {
       clearTimeout(photoTap.current);
       photoTap.current = null;
@@ -343,7 +403,7 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare
     }
     photoTap.current = setTimeout(() => {
       photoTap.current = null;
-      onOpenImage(post);
+      onOpenImage({ ...post, url: url || post.url });
     }, 280);
   }
 
@@ -368,10 +428,19 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare
       </div>
 
       <div className="pt-media">
-        {post.kind === "video" ? (
+        {many ? (
+          <MediaSlides
+            media={media}
+            caption={post.caption}
+            slide={slide}
+            onSlide={setSlide}
+            onPhoto={photoClick}
+            onDoubleTap={likeByTap}
+          />
+        ) : post.kind === "video" ? (
           <VideoPlayer src={post.url} onDoubleTap={likeByTap} />
         ) : (
-          <button className="pt-imgbtn" onClick={photoClick} aria-label="View photo full screen. Double tap to like">
+          <button className="pt-imgbtn" onClick={() => photoClick(post.url)} aria-label="View photo full screen. Double tap to like">
             <img src={post.url} alt={post.caption || "Photo"} loading="lazy" />
           </button>
         )}
@@ -383,6 +452,14 @@ export function PostCard({ post, onLike, onMenu, onOpenImage, onComment, onShare
           </span>
         )}
       </div>
+
+      {many && (
+        <div className="pm-dots" aria-hidden="true">
+          {media.map((m, i) => (
+            <i key={m.path || i} className={i === slide ? "on" : ""}></i>
+          ))}
+        </div>
+      )}
 
       {post.caption && (
         <p className="pt-cap">
@@ -661,57 +738,67 @@ function Recorder({ onDone, onClose }) {
 function NewPost({ onClose, onStarted }) {
   const toast = useToast();
   const fileRef = useRef(null);
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState("");
-  const [seconds, setSeconds] = useState(0);
+  const [items, setItems] = useState([]); // { id, file, preview, seconds }: up to 10 photos and videos for ONE post
+  const [cur, setCur] = useState(0); // which one is shown big
   const tagger = useMentionInput();
   const [recording, setRecording] = useState(false);
   const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }. It only shows if this takes a while.
-  const [getting, setGetting] = useState(false); // a video is being got ready (the Post button waits)
+  const [getting, setGetting] = useState(false); // files are being got ready (the Post button waits)
   const prepJob = useRef(null);
+  const stopRef = useRef(false);
+  const itemsRef = useRef([]);
+  const counter = useRef(0);
   useBackClose(onClose);
 
-  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
-  useEffect(() => () => prepJob.current?.cancel(), []);
+  const commit = (next) => {
+    itemsRef.current = next;
+    setItems(next);
+  };
+
+  useEffect(
+    () => () => {
+      stopRef.current = true;
+      prepJob.current?.cancel();
+      itemsRef.current.forEach((i) => URL.revokeObjectURL(i.preview));
+    },
+    []
+  );
 
   function cancelPrep() {
+    stopRef.current = true;
     prepJob.current?.cancel();
     setPrep(null);
   }
 
-  async function take(f, knownSeconds) {
-    if (!f || prep || getting) return;
+  // Gets ONE file ready: checks it, and shrinks a big video on the phone so it posts fast.
+  // Gives back { file, preview, seconds }, or { error }, or { cancelled: true }
+  async function prepareOne(f, knownSeconds) {
     if (!isAllowedType(f)) {
-      toast("That file type isn't supported. Use JPG, PNG, WebP, GIF, MP4, WebM or MOV.", "err");
-      return;
+      return { error: "That file type isn't supported. Use JPG, PNG, WebP, GIF, MP4, WebM or MOV." };
     }
-    const limit = kindOf(f) === "video" ? RAW_VIDEO_MAX : MAX_BYTES;
+    const video = kindOf(f) === "video";
+    const limit = video ? RAW_VIDEO_MAX : MAX_BYTES;
     if (f.size > limit) {
-      toast(
-        kindOf(f) === "video"
+      return {
+        error: video
           ? "That video is too big. Try a shorter one."
           : `That file is ${Math.round(f.size / 1024 / 1024)} MB. The limit is ${limit / 1024 / 1024} MB.`,
-        "err"
-      );
-      return;
+      };
     }
     const url = URL.createObjectURL(f);
     let secs = knownSeconds || 0;
-    if (kindOf(f) === "video" && !secs) {
+    if (video && !secs) {
       const len = await videoLength(url);
       if (len && len > MAX_SECONDS + 0.5) {
         URL.revokeObjectURL(url);
-        toast(`Videos can be up to 1 minute. This one is ${clock(len)}.`, "err");
-        return;
+        return { error: `Videos can be up to 1 minute. This one is ${clock(len)}.` };
       }
       secs = len ? Math.max(1, Math.round(len)) : 0;
     }
-    // A big video is shrunk on the phone first, so it posts fast and fits the limit
     let out = f;
     let outUrl = url;
-    if (kindOf(f) === "video" && worthShrinking(f)) {
+    if (video && worthShrinking(f)) {
       // Quiet: the "Shrinking" message only shows if this is still going after a moment
-      setGetting(true);
       let lastPct = 0;
       const showTimer = setTimeout(() => setPrep({ pct: lastPct }), QUIET_MS);
       const job = startShrink(f, (p) => {
@@ -723,10 +810,9 @@ function NewPost({ onClose, onStarted }) {
       clearTimeout(showTimer);
       prepJob.current = null;
       setPrep(null);
-      setGetting(false);
       if (r.cancelled) {
         URL.revokeObjectURL(url);
-        return;
+        return { cancelled: true };
       }
       out = r.file;
       if (r.shrunk) {
@@ -736,60 +822,134 @@ function NewPost({ onClose, onStarted }) {
     }
     if (out.size > MAX_BYTES) {
       URL.revokeObjectURL(outUrl);
-      toast(`That video is still ${Math.round(out.size / 1024 / 1024)} MB. The limit is ${MAX_BYTES / 1024 / 1024} MB. Try a shorter one.`, "err");
+      return {
+        error: `That video is still ${Math.round(out.size / 1024 / 1024)} MB. The limit is ${MAX_BYTES / 1024 / 1024} MB. Try a shorter one.`,
+      };
+    }
+    return { file: out, preview: outUrl, seconds: secs };
+  }
+
+  // Adds the picked files one after another, in the order they were picked
+  async function addFiles(list, knownSeconds = 0) {
+    if (getting || !list.length) return;
+    const room = MAX_ITEMS - itemsRef.current.length;
+    if (room <= 0) {
+      toast(`You can add up to ${MAX_ITEMS} photos or videos to one post.`, "err");
       return;
     }
-    setFile(out);
-    setPreview(outUrl);
-    setSeconds(secs);
+    const use = list.slice(0, room);
+    if (list.length > room) toast(`You can add up to ${MAX_ITEMS} to one post. Using the first ${room}.`, "err");
+    stopRef.current = false;
+    setGetting(true);
+    let added = 0;
+    for (const f of use) {
+      if (stopRef.current) break;
+      const r = await prepareOne(f, use.length === 1 ? knownSeconds : 0);
+      if (stopRef.current || r.cancelled) {
+        if (r.preview) URL.revokeObjectURL(r.preview);
+        break;
+      }
+      if (r.error) {
+        toast(use.length > 1 ? `${f.name}: ${r.error}` : r.error, "err");
+        continue;
+      }
+      const at = itemsRef.current.length;
+      commit([...itemsRef.current, { id: ++counter.current, file: r.file, preview: r.preview, seconds: r.seconds }]);
+      if (added === 0) setCur(at); // show the first new one
+      added += 1;
+    }
+    setGetting(false);
   }
 
   function onPick(e) {
-    const f = e.target.files?.[0];
+    const list = Array.from(e.target.files || []);
     e.target.value = "";
-    take(f);
+    addFiles(list);
+  }
+
+  function removeItem(i) {
+    const gone = itemsRef.current[i];
+    if (!gone) return;
+    URL.revokeObjectURL(gone.preview);
+    const next = itemsRef.current.filter((_, k) => k !== i);
+    commit(next);
+    setCur((c) => Math.max(0, Math.min(i < c ? c - 1 : c, next.length - 1)));
   }
 
   // The upload carries on in the background; the composer closes straight away
   function submit() {
-    if (!file) return;
-    startPosting({ file, seconds: seconds || 1, caption: tagger.text, mentions: tagger.mentionIds() }, toast);
+    if (!items.length) return;
+    startPosting(
+      { items: items.map((i) => ({ file: i.file, seconds: i.seconds || 1 })), caption: tagger.text, mentions: tagger.mentionIds() },
+      toast
+    );
     onStarted();
   }
 
-  const isVideo = file && kindOf(file) === "video";
+  const shown = items[Math.min(cur, items.length - 1)];
+  const isVideo = shown && kindOf(shown.file) === "video";
+  const full = items.length >= MAX_ITEMS;
 
   return (
     <div className="pc">
       <div className="pc-top">
         <button className="pc-cancel" onClick={onClose}>Cancel</button>
         <b>New post</b>
-        <button className="pc-post" onClick={submit} disabled={!file || !!prep || getting}>Post</button>
+        <button className="pc-post" onClick={submit} disabled={!items.length || !!prep || getting}>Post</button>
       </div>
 
       <div className="pc-body">
         {prep ? (
           <VideoPrep pct={prep.pct} onCancel={cancelPrep} />
-        ) : file ? (
+        ) : shown ? (
           <div className="pc-preview">
-            {isVideo ? <video src={preview} controls playsInline /> : <img src={preview} alt="Your photo" />}
-            <button className="pc-x" onClick={() => { setFile(null); setPreview(""); setSeconds(0); }} aria-label="Remove">
-              <i className="ti ti-x"></i>
-            </button>
-            {isVideo && seconds > 0 && <span className="pc-len">{clock(seconds)} of {clock(MAX_SECONDS)}</span>}
+            {isVideo ? (
+              <video key={shown.id} src={shown.preview} controls playsInline />
+            ) : (
+              <img key={shown.id} src={shown.preview} alt="Your photo" />
+            )}
+            {isVideo && shown.seconds > 0 && <span className="pc-len">{clock(shown.seconds)} of {clock(MAX_SECONDS)}</span>}
           </div>
         ) : (
-          <div className="pc-empty">Add a photo or a video</div>
+          <div className="pc-empty">Add photos or videos</div>
         )}
 
+        {items.length > 0 && (
+          <div className="pm-strip">
+            {items.map((it, i) => (
+              <div key={it.id} className={`pm-thumb ${i === cur ? "on" : ""}`}>
+                <button className="pm-thumbpick" onClick={() => setCur(i)} aria-label={`Show ${i + 1} of ${items.length}`}>
+                  {kindOf(it.file) === "video" ? (
+                    <>
+                      <video src={`${it.preview}#t=0.1`} muted playsInline preload="metadata" />
+                      <i className="pm-thumbplay" aria-hidden="true"></i>
+                    </>
+                  ) : (
+                    <img src={it.preview} alt="" />
+                  )}
+                </button>
+                <button className="pm-thumbx" onClick={() => removeItem(i)} aria-label={`Remove ${i + 1} of ${items.length}`}>
+                  <i className="ti ti-x"></i>
+                </button>
+              </div>
+            ))}
+            {!full && (
+              <button className="pm-thumbadd" onClick={() => fileRef.current?.click()} disabled={getting || !!prep} aria-label="Add more">
+                <i className="ti ti-plus"></i>
+              </button>
+            )}
+          </div>
+        )}
+        {items.length > 1 && <p className="pm-note">{items.length} of {MAX_ITEMS}. They go up as one post that people swipe through.</p>}
+
         <div className="pc-picks">
-          <button onClick={() => fileRef.current?.click()}>
-            <i className="ti ti-upload"></i> Upload from device
+          <button onClick={() => fileRef.current?.click()} disabled={getting || !!prep || full}>
+            <i className="ti ti-upload"></i> {items.length ? "Add more" : "Upload from device"}
           </button>
-          <button className="rec" onClick={() => setRecording(true)}>
+          <button className="rec" onClick={() => setRecording(true)} disabled={getting || !!prep || full}>
             <i className="ti ti-camera"></i> Record now
           </button>
-          <input ref={fileRef} type="file" accept="image/*,video/*" hidden onChange={onPick} />
+          <input ref={fileRef} type="file" accept="image/*,video/*" multiple hidden onChange={onPick} />
         </div>
 
         <label className="pc-label" htmlFor="pc-caption">Caption</label>
@@ -810,7 +970,7 @@ function NewPost({ onClose, onStarted }) {
 
         <p className="pc-hint">
           <i className="ti ti-world"></i>
-          Everyone on Campusly can see this, on every campus. Videos can be up to 1 minute.
+          Everyone on Campusly can see this, on every campus. Up to {MAX_ITEMS} photos or videos in one post. Videos can be up to 1 minute.
         </p>
       </div>
 
@@ -819,7 +979,7 @@ function NewPost({ onClose, onStarted }) {
           onClose={() => setRecording(false)}
           onDone={(f, secs) => {
             setRecording(false);
-            take(f, secs);
+            addFiles([f], secs);
           }}
         />
       )}

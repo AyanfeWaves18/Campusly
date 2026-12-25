@@ -82,122 +82,268 @@ function usePhotos() {
 }
 
 /* ============================== Add a story ============================== */
+const MAX_ITEMS = 10; // photos and videos in one go
+
 function Composer({ onClose, onDone }) {
   const toast = useToast();
-  const [mode, setMode] = useState("pick"); // pick | photo | video | text
-  const [prepared, setPrepared] = useState(null);
-  const [preview, setPreview] = useState("");
-  const [caption, setCaption] = useState("");
+  const [mode, setMode] = useState("pick"); // pick | media | text
+  const [items, setItems] = useState([]); // [{ id, kind: "image" | "video", prepared, preview, caption }]
+  const [cur, setCur] = useState(0); // the one shown big
   const [text, setText] = useState("");
   const [bg, setBg] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [getting, setGetting] = useState(null); // { n, of } while picked files are got ready
+  const [posting, setPosting] = useState(null); // { n, of } while stories go up one by one
   const photoInput = useRef(null);
   const videoInput = useRef(null);
-  const [pct, setPct] = useState(null); // shows while a big video is being shrunk
+  const moreInput = useRef(null);
+  const [pct, setPct] = useState(null); // shows while a big video is being shrunk and it takes a while
   const jobRef = useRef(null);
-  useBackClose(onClose);
+  const stopRef = useRef(false);
+  const itemsRef = useRef([]);
+  itemsRef.current = items;
+  const postedAny = useRef(false);
+  // If some stories already went up, closing still refreshes the row
+  const finish = () => (postedAny.current ? onDone() : onClose());
+  useBackClose(finish);
 
-  useEffect(() => () => preview && URL.revokeObjectURL(preview), [preview]);
-  // Closing the screen stops a shrink that is still running
-  useEffect(() => () => jobRef.current?.cancel(), []);
+  // Closing the screen stops a shrink that is still running and frees the previews
+  useEffect(
+    () => () => {
+      stopRef.current = true;
+      jobRef.current?.cancel();
+      itemsRef.current.forEach((it) => URL.revokeObjectURL(it.preview));
+    },
+    []
+  );
 
-  async function chosen(e, kind) {
-    const file = e.target.files?.[0];
+  async function chosen(e) {
+    const files = Array.from(e.target.files || []);
     e.target.value = "";
-    if (!file) return;
+    if (!files.length || busy) return;
+    const room = MAX_ITEMS - items.length;
+    if (room <= 0) {
+      toast(`You can add up to ${MAX_ITEMS} at a time.`, "err");
+      return;
+    }
+    const take = files.slice(0, room);
+    if (files.length > room) toast(`You can add up to ${MAX_ITEMS} at a time. Using the first ${room}.`, "err");
+    stopRef.current = false;
     setBusy(true);
     setPct(null);
-    // Shrinking is quiet. The bar only shows if it is still going after a moment.
-    let last = 0;
-    const showTimer = kind === "video" && worthShrinking(file) ? setTimeout(() => setPct(last), QUIET_MS) : null;
-    try {
-      const p =
-        kind === "image"
-          ? await prepareStoryPhoto(file)
-          : await prepareStoryVideo(file, {
+    const added = [];
+    for (let i = 0; i < take.length; i++) {
+      if (stopRef.current) break;
+      const file = take[i];
+      setGetting({ n: i + 1, of: take.length });
+      const isVideo = (file.type || "").startsWith("video/");
+      // Shrinking is quiet. The bar only shows if it is still going after a moment.
+      let last = 0;
+      const showTimer = isVideo && worthShrinking(file) ? setTimeout(() => setPct(last), QUIET_MS) : null;
+      try {
+        const p = isVideo
+          ? await prepareStoryVideo(file, {
               onProgress: (v) => {
                 last = Math.round(v * 100);
-                setPct((cur) => (cur === null ? cur : last));
+                setPct((cur2) => (cur2 === null ? cur2 : last));
               },
               onHandle: (job) => {
                 jobRef.current = job;
               },
-            });
-      if (!p.cancelled) {
-        setPrepared(p);
-        setPreview(URL.createObjectURL(p.blob));
-        setMode(kind === "image" ? "photo" : "video");
+            })
+          : await prepareStoryPhoto(file);
+        if (p.cancelled) stopRef.current = true;
+        else {
+          added.push({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            kind: isVideo ? "video" : "image",
+            prepared: p,
+            preview: URL.createObjectURL(p.blob),
+            caption: "",
+          });
+        }
+      } catch (err) {
+        const why = err.message || "Couldn't use that file.";
+        toast(take.length > 1 && file.name ? `${file.name}: ${why}` : why, "err");
       }
-    } catch (err) {
-      toast(err.message || "Couldn't use that file.", "err");
+      clearTimeout(showTimer);
+      jobRef.current = null;
+      setPct(null);
     }
-    clearTimeout(showTimer);
-    jobRef.current = null;
-    setPct(null);
+    if (added.length) {
+      setCur(itemsRef.current.length); // show the first new one
+      setItems((list) => [...list, ...added]);
+      setMode("media");
+    }
+    setGetting(null);
     setBusy(false);
   }
 
+  function removeItem(i) {
+    const it = items[i];
+    if (!it || busy) return;
+    URL.revokeObjectURL(it.preview);
+    const next = items.filter((_, k) => k !== i);
+    setItems(next);
+    if (!next.length) {
+      setMode("pick");
+      setCur(0);
+    } else {
+      setCur(Math.min(cur > i ? cur - 1 : cur, next.length - 1));
+    }
+  }
+
+  const setCaption = (v) => setItems((list) => list.map((it, k) => (k === cur ? { ...it, caption: v } : it)));
+
   const textOk = mode === "text" && text.trim().length > 0 && text.length <= 200;
-  const ready = mode === "text" ? textOk : !!prepared;
+  const ready = mode === "text" ? textOk : items.length > 0;
 
   async function post() {
     if (busy || !ready) return;
     setBusy(true);
-    const res =
-      mode === "text"
-        ? await createStory({ kind: "text", text: text.trim(), bg })
-        : await createStory({ kind: mode === "photo" ? "image" : "video", prepared, text: caption.trim(), bg: 0 });
-    setBusy(false);
-    if (res.error) {
-      toast(res.error, "err");
+    if (mode === "text") {
+      const res = await createStory({ kind: "text", text: text.trim(), bg });
+      setBusy(false);
+      if (res.error) {
+        toast(res.error, "err");
+        return;
+      }
+      toast("Your story is up for 24 hours.");
+      onDone();
       return;
     }
-    toast("Your story is up for 24 hours.");
-    onDone();
+    // One story per file, in the order shown. If one fails, the rest stay here to try again.
+    const list = items;
+    let done = 0;
+    let failure = "";
+    for (const it of list) {
+      setPosting({ n: done + 1, of: list.length });
+      const res = await createStory({ kind: it.kind, prepared: it.prepared, text: it.caption.trim(), bg: 0 });
+      if (res.error) {
+        failure = res.error;
+        break;
+      }
+      done++;
+      postedAny.current = true;
+    }
+    setPosting(null);
+    setBusy(false);
+    if (!failure) {
+      toast(done > 1 ? `Your ${done} stories are up for 24 hours.` : "Your story is up for 24 hours.");
+      onDone();
+      return;
+    }
+    toast(done ? `${done} of ${list.length} posted. ${failure}` : failure, "err");
+    if (done) {
+      list.slice(0, done).forEach((it) => URL.revokeObjectURL(it.preview));
+      setItems(list.slice(done));
+      setCur(0);
+    }
   }
+
+  const here = items[cur];
+  const gettingText = getting && getting.of > 1 ? `Getting file ${getting.n} of ${getting.of} ready...` : "Getting your file ready...";
 
   return (
     <div className="st-full st-compose" role="dialog" aria-label="Add to your story">
       <div className="st-top">
-        <button className="st-x" onClick={onClose} aria-label="Close"><i className="ti ti-x"></i></button>
+        <button className="st-x" onClick={finish} aria-label="Close"><i className="ti ti-x"></i></button>
         <b>Add to your story</b>
         <span style={{ width: 40 }}></span>
       </div>
 
       {mode === "pick" && (
         <div className="st-pick">
-          <p>Stories disappear after 24 hours. Everyone on Campusly can watch them and comment.</p>
-          <button disabled={busy} onClick={() => photoInput.current?.click()}><i className="ti ti-photo"></i> Photo</button>
-          <button disabled={busy} onClick={() => videoInput.current?.click()}><i className="ti ti-video"></i> Video (up to 30 seconds)</button>
+          <p>Stories disappear after 24 hours. Everyone on Campusly can watch them and comment. You can pick several at once.</p>
+          <button disabled={busy} onClick={() => photoInput.current?.click()}><i className="ti ti-photo"></i> Photos</button>
+          <button disabled={busy} onClick={() => videoInput.current?.click()}><i className="ti ti-video"></i> Videos (up to 30 seconds each)</button>
           <button disabled={busy} onClick={() => setMode("text")}><i className="ti ti-typography"></i> Text on a colour</button>
           {busy && pct !== null ? (
             <div className="st-shrink" role="status">
               <span>Shrinking your video... {pct}%</span>
               <div className="st-shrink-bar"><i style={{ width: `${pct}%` }}></i></div>
-              <button type="button" className="st-shrink-cancel" onClick={() => jobRef.current?.cancel()}>Cancel</button>
+              <button
+                type="button"
+                className="st-shrink-cancel"
+                onClick={() => {
+                  stopRef.current = true;
+                  jobRef.current?.cancel();
+                }}
+              >
+                Cancel
+              </button>
             </div>
           ) : (
-            busy && <small>Getting your file ready...</small>
+            busy && <small>{gettingText}</small>
           )}
-          <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => chosen(e, "image")} />
-          <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm" hidden onChange={(e) => chosen(e, "video")} />
+          <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={chosen} />
+          <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm" multiple hidden onChange={chosen} />
         </div>
       )}
 
-      {(mode === "photo" || mode === "video") && (
+      {mode === "media" && here && (
         <div className="st-prev">
           <div className="st-prevbox">
-            {mode === "photo" ? <img src={preview} alt="Your photo" /> : <video src={preview} controls playsInline muted />}
+            {here.kind === "image" ? (
+              <img key={here.id} src={here.preview} alt={`Photo ${cur + 1}`} />
+            ) : (
+              <video key={here.id} src={here.preview} controls playsInline muted />
+            )}
           </div>
+          <div className="st-strip" role="list" aria-label="Your stories">
+            {items.map((it, i) => (
+              <div key={it.id} role="listitem" className={`st-thumb ${i === cur ? "on" : ""}`}>
+                <button type="button" className="st-thumbpick" onClick={() => setCur(i)} aria-label={`Show ${i + 1} of ${items.length}`}>
+                  {it.kind === "image" ? (
+                    <img src={it.preview} alt="" />
+                  ) : (
+                    <>
+                      <video src={`${it.preview}#t=0.1`} preload="metadata" muted playsInline />
+                      <i className="ti ti-player-play-filled st-thumbplay"></i>
+                    </>
+                  )}
+                </button>
+                <button type="button" className="st-thumbx" onClick={() => removeItem(i)} disabled={busy} aria-label={`Remove ${i + 1}`}>
+                  <i className="ti ti-x"></i>
+                </button>
+              </div>
+            ))}
+            {items.length < MAX_ITEMS && (
+              <button type="button" className="st-thumb st-thumbadd" onClick={() => moreInput.current?.click()} disabled={busy} aria-label="Add more">
+                <i className="ti ti-plus"></i>
+              </button>
+            )}
+            <input ref={moreInput} type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple hidden onChange={chosen} />
+          </div>
+          {busy && !posting && (
+            pct !== null ? (
+              <div className="st-shrink st-shrink-inline" role="status">
+                <span>Shrinking your video... {pct}%</span>
+                <div className="st-shrink-bar"><i style={{ width: `${pct}%` }}></i></div>
+                <button
+                  type="button"
+                  className="st-shrink-cancel"
+                  onClick={() => {
+                    stopRef.current = true;
+                    jobRef.current?.cancel();
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <small className="st-getting">{gettingText}</small>
+            )
+          )}
           <div className="st-capbar">
             <input
-              value={caption}
+              value={here.caption}
               maxLength={150}
               onChange={(e) => setCaption(e.target.value)}
-              placeholder="Add a caption (optional)"
+              placeholder={items.length > 1 ? `Caption for ${cur + 1} of ${items.length} (optional)` : "Add a caption (optional)"}
               aria-label="Caption"
             />
-            <small>{150 - caption.length}</small>
+            <small>{150 - here.caption.length}</small>
           </div>
         </div>
       )}
@@ -229,8 +375,27 @@ function Composer({ onClose, onDone }) {
 
       {mode !== "pick" && (
         <div className="st-foot">
-          <button className="st-back" onClick={() => { setMode("pick"); setPrepared(null); setPreview(""); setCaption(""); }} disabled={busy}>Back</button>
-          <button className="st-post" onClick={post} disabled={busy || !ready}>{busy ? "Posting..." : "Share story"}</button>
+          <button
+            className="st-back"
+            onClick={() => {
+              items.forEach((it) => URL.revokeObjectURL(it.preview));
+              setItems([]);
+              setCur(0);
+              setMode("pick");
+            }}
+            disabled={busy}
+          >
+            Back
+          </button>
+          <button className="st-post" onClick={post} disabled={busy || !ready}>
+            {posting
+              ? `Posting ${posting.n} of ${posting.of}...`
+              : busy
+                ? "Posting..."
+                : mode === "media" && items.length > 1
+                  ? `Share ${items.length} stories`
+                  : "Share story"}
+          </button>
         </div>
       )}
     </div>

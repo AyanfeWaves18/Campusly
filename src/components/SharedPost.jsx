@@ -7,6 +7,7 @@ import ShareSheet from "./ShareSheet.jsx";
 import { useBackClose } from "../lib/backClose.js";
 import { fetchPost, toggleLike } from "../lib/posts.js";
 import "./UserPosts.css";
+import "./PostMedia.css";
 import "./Share.css";
 
 // The pop-ups are drawn on the page itself, so the chat's swipe-to-reply never sees taps inside them
@@ -85,10 +86,14 @@ export default function SharedPost({ id, bare = false, onClose }) {
           ) : (
             <img src={post.url} alt={post.caption || "Photo"} loading="lazy" />
           )}
+          {post.media?.length > 1 && <span className="pm-multi" aria-hidden="true"><i></i></span>}
         </span>
         <span className="sp-info">
           <b>{post.author_name || "Campusly user"}</b>
-          <span>{post.caption || (post.kind === "video" ? "Video" : "Photo")}</span>
+          <span>
+            {post.caption ||
+              (post.media?.length > 1 ? `${post.media.length} photos and videos` : post.kind === "video" ? "Video" : "Photo")}
+          </span>
         </span>
       </button>
       )}

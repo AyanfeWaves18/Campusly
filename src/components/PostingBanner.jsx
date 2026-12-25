@@ -16,7 +16,11 @@ export default function PostingBanner() {
           <div className="pq-text">
             {j.state === "sending" && (
               <>
-                <b>Posting{j.isVideo ? " your video" : ""}...</b>
+                <b>
+                  {j.count > 1
+                    ? `Posting ${Math.min(j.done + 1, j.count)} of ${j.count}...`
+                    : `Posting${j.isVideo ? " your video" : ""}...`}
+                </b>
                 <span>You can keep using Campusly.</span>
               </>
             )}

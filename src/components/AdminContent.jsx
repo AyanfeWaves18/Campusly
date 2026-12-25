@@ -129,14 +129,18 @@ export default function AdminContent({ onPerson, onCount }) {
 
   async function removePost(p) {
     setBusyId(p.id);
+    // Every file of the post, asked for before it is gone
+    const listed = await rpc("post_files", { p_post: p.id });
+    const files = !listed.error && Array.isArray(listed.data) ? listed.data : [];
     const res = await rpc("admin_remove_post", { p_post: p.id });
     if (res.error) {
       setBusyId(null);
       toast("We couldn't remove that post.", "err");
       return;
     }
-    // The database gives back the file's path so the file goes too
-    if (res.data) await supabase.storage.from("posts").remove([res.data]);
+    // The database also gives back the first file's path, so all the files go too
+    const all = [...new Set([...files, ...(res.data ? [res.data] : [])])];
+    if (all.length) await supabase.storage.from("posts").remove(all);
     setPosts((list) => list.filter((x) => x.id !== p.id));
     setComments((list) => (list || []).filter((x) => x.post_id !== p.id));
     setBusyId(null);
@@ -323,6 +327,16 @@ export default function AdminContent({ onPerson, onCount }) {
                 {p.caption && <p style={{ margin: "6px 0", overflowWrap: "anywhere" }}>{p.caption}</p>}
               </div>
             </div>
+            {p.media?.length > 1 && (
+              <>
+                <div className="ev-meta" style={{ marginTop: 8 }}>This post has {p.media.length} photos and videos. The rest:</div>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+                  {p.media.slice(1).map((m) => (
+                    <Thumb key={m.path} kind={m.kind} path={m.path} size={72} />
+                  ))}
+                </div>
+              </>
+            )}
             {p.reasons?.length > 0 && <div className="ev-meta">Reasons: {[...new Set(p.reasons)].join(", ")}</div>}
             <div className="ad-row-actions">
               {p.author_name && (

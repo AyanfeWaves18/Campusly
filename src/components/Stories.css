@@ -218,6 +218,99 @@
   max-height: 100%;
   object-fit: contain;
 }
+.st-strip {
+  display: flex;
+  gap: 8px;
+  padding: 10px 14px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.st-strip::-webkit-scrollbar {
+  display: none;
+}
+.st-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 54px;
+  height: 72px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  padding: 0;
+  border: none;
+}
+.st-thumb.on {
+  outline-color: #fff;
+}
+.st-thumbpick {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.st-thumb img,
+.st-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.st-thumbplay {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  color: #fff;
+  font-size: 18px;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+.st-thumbx {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.st-thumbadd {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 22px;
+  cursor: pointer;
+  outline: 2px dashed rgba(255, 255, 255, 0.4);
+  outline-offset: -2px;
+  background: transparent;
+}
+.st-thumbadd:disabled,
+.st-thumbx:disabled {
+  opacity: 0.5;
+}
+.st-getting {
+  display: block;
+  text-align: center;
+  padding: 8px 14px 0;
+  color: rgba(255, 255, 255, 0.7);
+}
+.st-shrink-inline {
+  padding: 8px 14px 0;
+}
 .st-capbar {
   display: flex;
   align-items: center;
