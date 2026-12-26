@@ -5,6 +5,7 @@ import Captcha from "../components/Captcha.jsx";
 import { useToast } from "../components/Toast.jsx";
 import InviteFriends from "../components/InviteFriends.jsx";
 import NotifyCard from "../components/NotifyCard.jsx";
+import XmasLogoCard from "../components/XmasLogoCard.jsx";
 import { supabase } from "../lib/supabase.js";
 import { removeAllMyPhotos } from "../lib/photos.js";
 import { removeAllMyVoiceNotes } from "../lib/voice.js";
@@ -220,6 +221,8 @@ export default function Settings() {
             <input type="checkbox" checked={theme === "light"} onChange={() => setTheme(toggleTheme())} />
           </label>
         </div>
+
+        <XmasLogoCard />
 
         <div className="in-card">
           <h2>Privacy</h2>

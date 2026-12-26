@@ -1,0 +1,37 @@
+.xl-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: -4px 0 14px;
+}
+.xl-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.xl-opt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+  border: 2px solid rgba(128, 128, 128, 0.35);
+  border-radius: 14px;
+  cursor: pointer;
+}
+.xl-opt img {
+  width: 100%;
+  max-width: 64px;
+  height: auto;
+  aspect-ratio: 1;
+}
+.xl-opt.on {
+  border-color: var(--pink);
+}
+.xl-opt:focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 2px;
+}
