@@ -119,6 +119,8 @@ function InviteCard({ inv, meId, name, busy, onAnswer }) {
   );
 }
 
+const MAX_BATCH = 10; // photos and videos sent at once
+
 export default function Chat() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -156,7 +158,15 @@ export default function Chat() {
   const [prep, setPrep] = useState(null); // a big video is being shrunk: { pct }
   const prepJob = useRef(null);
   const preparing = useRef(false); // a picked file is being got ready (the message only shows if it takes a while)
-  useEffect(() => () => prepJob.current?.cancel(), []);
+  const stopBatch = useRef(false); // Cancel, or leaving: the rest of several picked files is not sent
+  const failedBatch = useRef(false); // one of several failed: the rest is not sent
+  useEffect(
+    () => () => {
+      stopBatch.current = true;
+      prepJob.current?.cancel();
+    },
+    []
+  );
   // Leaving the chat with a photo still waiting in the preview removes its upload
   useEffect(() => () => discardUpload(pickedRef.current?.upload), []);
   const [pendingMedia, setPendingMedia] = useState(null); // a video on its way: { kind, url } shown in the chat
@@ -668,13 +678,9 @@ export default function Chat() {
     if (res.error) toast(res.error, "err");
   }
 
-  // Pick a photo or video. A video goes straight out. A photo shows a preview first.
-  async function onPickFile(e) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || !canSend || sendingMedia || preparing.current) return;
-    preparing.current = true;
-    // Shrinking is quiet. The "Shrinking" message only shows if it is still going after a moment.
+  // Gets ONE picked file ready. A big video is shrunk first. The "Shrinking" message is quiet:
+  // it only shows if this is still going after a moment.
+  async function prepareQuiet(file) {
     let lastPct = 0;
     const bigVideo = (file.type || "").startsWith("video/") && worthShrinking(file);
     const showTimer = bigVideo ? setTimeout(() => setPrep({ pct: lastPct }), QUIET_MS) : null;
@@ -689,8 +695,24 @@ export default function Chat() {
     });
     clearTimeout(showTimer);
     prepJob.current = null;
-    preparing.current = false;
     setPrep(null);
+    return res;
+  }
+
+  // Pick photos and videos. One photo shows a preview first. One video goes straight out.
+  // Several at once: each goes out as its own message, in the order they were picked.
+  async function onPickFile(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!files.length || !canSend || sendingMedia || preparing.current) return;
+    if (files.length > 1) {
+      sendMany(files);
+      return;
+    }
+    preparing.current = true;
+    stopBatch.current = false;
+    const res = await prepareQuiet(files[0]);
+    preparing.current = false;
     if (res.cancelled) return;
     if (res.error) {
       toast(res.error, "err");
@@ -706,7 +728,44 @@ export default function Chat() {
     }
   }
 
+  // Several files: get each one ready in turn. Each one's upload starts as soon as it is ready,
+  // while the one before it is still going out. The messages go out in order.
+  async function sendMany(all) {
+    const files = all.slice(0, MAX_BATCH);
+    if (all.length > files.length) toast(`You can send up to ${MAX_BATCH} at a time. Sending the first ${files.length}.`, "err");
+    preparing.current = true;
+    stopBatch.current = false;
+    failedBatch.current = false;
+    setEmojiOpen(false);
+    if (pickedRef.current) cancelPicked();
+    let replyId = replyTo?.id || null; // only the first one replies to the message
+    let chain = Promise.resolve();
+    for (const file of files) {
+      if (stopBatch.current || failedBatch.current) break;
+      const res = await prepareQuiet(file);
+      if (stopBatch.current || res.cancelled) break;
+      if (res.error) {
+        toast(`${file.name}: ${res.error}`, "err");
+        continue;
+      }
+      const item = { ...res, upload: startUpload(res.file) };
+      const rid = replyId;
+      replyId = null;
+      chain = chain.then(async () => {
+        if (stopBatch.current || failedBatch.current) {
+          discardUpload(item.upload);
+          return;
+        }
+        const ok = await sendMedia(item, { chain: true, replyId: rid });
+        if (!ok) failedBatch.current = true;
+      });
+    }
+    await chain;
+    preparing.current = false;
+  }
+
   function cancelPrep() {
+    stopBatch.current = true;
     prepJob.current?.cancel();
     setPrep(null);
   }
@@ -717,14 +776,15 @@ export default function Chat() {
     setPicked(null);
   }
 
-  async function sendMedia(item) {
-    if (!item || sendingMedia) return;
+  // Sends one prepared photo or video as a message. Gives back true when it went, false when it did not.
+  async function sendMedia(item, opts = {}) {
+    if (!item || (sendingMedia && !opts.chain)) return false;
     setSendingMedia(true);
     // It shows up in the chat right away, with a spinner until it has gone
     const local = URL.createObjectURL(item.file);
     setPendingMedia({ kind: item.kind, url: local });
     setPicked(null);
-    const replyId = replyTo?.id || null;
+    const replyId = opts.replyId !== undefined ? opts.replyId : replyTo?.id || null;
     setReplyTo(null);
     justSent.current = Date.now();
     const res = await sendUploaded(id, item.upload, item.kind, replyId);
@@ -734,10 +794,11 @@ export default function Chat() {
     if (res.error) {
       toast(res.error, "err");
       refreshState();
-      return;
+      return false;
     }
     addSent(res.message);
     refreshState();
+    return true;
   }
 
   const sendPicked = () => sendMedia(picked);
@@ -1100,6 +1161,7 @@ export default function Chat() {
               ref={fileRef}
               type="file"
               accept="image/*,video/*"
+              multiple
               hidden
               onChange={onPickFile}
             />

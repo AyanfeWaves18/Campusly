@@ -95,7 +95,6 @@ function Composer({ onClose, onDone }) {
   const [getting, setGetting] = useState(null); // { n, of } while picked files are got ready
   const [posting, setPosting] = useState(null); // { n, of } while stories go up one by one
   const photoInput = useRef(null);
-  const videoInput = useRef(null);
   const moreInput = useRef(null);
   const [pct, setPct] = useState(null); // shows while a big video is being shrunk and it takes a while
   const jobRef = useRef(null);
@@ -255,8 +254,7 @@ function Composer({ onClose, onDone }) {
       {mode === "pick" && (
         <div className="st-pick">
           <p>Stories disappear after 24 hours. Everyone on Campusly can watch them and comment. You can pick several at once.</p>
-          <button disabled={busy} onClick={() => photoInput.current?.click()}><i className="ti ti-photo"></i> Photos</button>
-          <button disabled={busy} onClick={() => videoInput.current?.click()}><i className="ti ti-video"></i> Videos (up to 30 seconds each)</button>
+          <button disabled={busy} onClick={() => photoInput.current?.click()}><i className="ti ti-photo"></i> Photos and videos (videos up to 30 seconds each)</button>
           <button disabled={busy} onClick={() => setMode("text")}><i className="ti ti-typography"></i> Text on a colour</button>
           {busy && pct !== null ? (
             <div className="st-shrink" role="status">
@@ -276,8 +274,7 @@ function Composer({ onClose, onDone }) {
           ) : (
             busy && <small>{gettingText}</small>
           )}
-          <input ref={photoInput} type="file" accept="image/*" multiple hidden onChange={chosen} />
-          <input ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm" multiple hidden onChange={chosen} />
+          <input ref={photoInput} type="file" accept="image/*,video/mp4,video/quicktime,video/webm" multiple hidden onChange={chosen} />
         </div>
       )}
 
