@@ -1,6 +1,6 @@
 // CHANGE THIS to the email address students should write to
 export const SUPPORT_EMAIL = "campusly.support@gmail.com";
-export const LAST_UPDATED = "23 December 2026";
+export const LAST_UPDATED = "29 December 2026";
 
 export const PAGES = {
   terms: {
@@ -172,7 +172,7 @@ export const PAGES = {
         list: [
           "Your account data stays until you delete your account.",
           "When you delete your account, we delete your profile, photos, voice notes, likes, event plans and compliments. We also delete the photos and videos you sent in chats and groups, your posts with their files, your stories with their files, your story likes and comments, and your Wall messages. A message that had a photo or video stays in the chat and says it was removed.",
-          "A story stops being visible 24 hours after you post it. We delete the story and its file the next time you open Campusly after that, or straight away if you delete it, and the likes, comments, list of who watched and notifications about it go with it. If you don't open Campusly again, nobody can open the story, and it is deleted when you next open the app or delete your account.",
+          "A story stops being visible 24 hours after you post it. We then delete the story and its photo or video, usually within a day or two, or straight away if you delete it. The likes, comments, list of who watched and notifications about it go with it. If a story has been reported, we may keep it for up to 14 days after it stops being visible, so that we can look at the report.",
           "Text messages you sent stay where they were sent, because the other people in the conversation still need them. In a private chat, the other person keeps the messages. In a group, the messages stay in the group. After you delete your account they show as from an unavailable account, with no name or photo.",
           "We keep a record that an account existed: your campus, how you signed up, and when you signed up and deleted. It also holds a scrambled version of your email and phone number, made with a secret key that is stored separately from the database, so it can't be turned back into your real details. We use it to count registrations and to stop one email or phone number being used for two active accounts.",
           "Reports are kept for 12 months after we close them, then deleted automatically, even if an account is deleted. Reports that are still open are kept until we have looked at them.",
