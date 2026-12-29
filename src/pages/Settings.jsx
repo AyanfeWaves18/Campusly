@@ -16,6 +16,7 @@ import { fetchMyShowOnline, saveShowOnline } from "../lib/presence.js";
 import { isOffline, useOnReconnect } from "../lib/online.js";
 import { removeAllMyFiles } from "../lib/accountCleanup.js";
 import { removeMyStoryFiles } from "../lib/stories.js";
+import { downloadMyData } from "../lib/myData.js";
 import {
   applyTheme,
   currentTheme,
@@ -46,6 +47,7 @@ export default function Settings() {
   const [unblocking, setUnblocking] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [showOnline, setShowOnline] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   async function loadBlocks() {
     const res = await fetchMyBlocks();
@@ -146,6 +148,18 @@ export default function Settings() {
     }
     setBlocks((list) => list.filter((b) => b.blocked_id !== id));
     toast("Unblocked");
+  }
+
+  async function downloadData() {
+    if (isOffline()) {
+      toast("You're offline. Connect to the internet and try again.", "err");
+      return;
+    }
+    setExporting(true);
+    const res = await downloadMyData();
+    setExporting(false);
+    if (res.error) toast(res.error, "err");
+    else toast("Your data is downloading");
   }
 
   async function logout() {
@@ -264,6 +278,15 @@ export default function Settings() {
         </div>
         <InviteFriends />
         <InstallCard />
+        <div className="in-card">
+          <h2>Your data</h2>
+          <p style={{ color: "var(--muted)", fontSize: "0.85rem", margin: "-4px 0 14px" }}>
+            Get a copy of the data Campusly holds about you, as a file. It includes your profile, the messages you sent, your posts and stories, and your email and phone number, so keep it somewhere safe.
+          </p>
+          <button type="button" className="in-btn" onClick={downloadData} disabled={exporting}>
+            {exporting ? "Preparing..." : "Download my data"}
+          </button>
+        </div>
         <div className="in-card">
           <h2>Help and legal</h2>
           <div className="in-row">

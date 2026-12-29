@@ -182,7 +182,7 @@ export const PAGES = {
       {
         h: "7. Your choices and rights",
         p: [
-          "You can edit your profile, hide it, block people and delete your account in the app. You can also ask us to give you a copy of your data, correct it, stop using it for a purpose, or withdraw your consent, by writing to us. We will reply within a reasonable time.",
+          "You can edit your profile, hide it, block people, download a copy of your data and delete your account in the app. The download is in Settings, under \"Your data\". It has your own data, including your messages, posts and stories, but not other people's private details, and your photos, videos and voice notes are listed in it rather than included. You can also write to us to ask for a copy of those files, to correct your data, to stop using it for a purpose, or to withdraw your consent. We will reply within a reasonable time.",
           "If you are unhappy with how we handle your data, you can complain to the Nigeria Data Protection Commission.",
         ],
       },
