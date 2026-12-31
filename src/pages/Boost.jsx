@@ -1,0 +1,324 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import AppLayout from "../components/AppLayout.jsx";
+import { useToast } from "../components/Toast.jsx";
+import { fetchUserPosts } from "../lib/posts.js";
+import { isOffline } from "../lib/online.js";
+import { getUser, save } from "../utils/storage.js";
+import { SUPPORT_EMAIL } from "../utils/legal.js";
+import {
+  AMOUNT_MAX,
+  AMOUNT_MIN,
+  AMOUNT_STEP,
+  DURATIONS,
+  MAX_POSTS,
+  checkBoostPayment,
+  isReference,
+  naira,
+  startBoostPayment,
+} from "../lib/boost.js";
+import "./Inner.css";
+import "./Boost.css";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const QUICK = [500, 1000, 2000, 5000];
+
+// The nearest allowed amount to whatever was typed
+function tidy(n) {
+  const v = Math.round(n / AMOUNT_STEP) * AMOUNT_STEP;
+  return Math.min(AMOUNT_MAX, Math.max(AMOUNT_MIN, v));
+}
+
+/* ---------- The boost screen ---------- */
+export default function Boost() {
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [params] = useSearchParams();
+  const me = getUser() || {};
+
+  const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [picked, setPicked] = useState(() => {
+    const p = params.get("post");
+    return p && UUID.test(p) ? [p] : [];
+  });
+  const [amount, setAmount] = useState(1000);
+  const [typed, setTyped] = useState("1000");
+  const [hours, setHours] = useState(24);
+  const [busy, setBusy] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    const res = await fetchUserPosts(me.id, null, 50);
+    if (res.error) {
+      setLoadError(res.error);
+    } else {
+      setLoadError("");
+      setPosts(res.posts);
+      // forget a pre-picked post that isn't one of yours
+      setPicked((list) => list.filter((id) => res.posts.some((p) => p.id === id)));
+    }
+    setLoading(false);
+  }
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function toggle(id) {
+    setPicked((list) => {
+      if (list.includes(id)) return list.filter((x) => x !== id);
+      if (list.length >= MAX_POSTS) {
+        toast(`You can boost up to ${MAX_POSTS} posts at once`, "err");
+        return list;
+      }
+      return [...list, id];
+    });
+  }
+
+  function setAmountTo(n) {
+    const v = tidy(n);
+    setAmount(v);
+    setTyped(String(v));
+  }
+  function commitTyped() {
+    const n = parseInt(String(typed).replace(/[^\d]/g, ""), 10);
+    if (Number.isNaN(n)) {
+      setTyped(String(amount));
+      return;
+    }
+    setAmountTo(n);
+  }
+
+  const count = picked.length;
+  const total = amount * count;
+  const perHour = amount / hours;
+  const duration = DURATIONS.find((d) => d.hours === hours)?.label || "";
+
+  async function pay() {
+    if (busy) return;
+    if (!count) {
+      toast("Pick at least one post", "err");
+      return;
+    }
+    if (isOffline()) {
+      toast("You're offline. Connect and try again.", "err");
+      return;
+    }
+    setBusy(true);
+    const res = await startBoostPayment({ posts: picked, amount, hours });
+    if (res.error) {
+      setBusy(false);
+      toast(res.error, "err");
+      return;
+    }
+    window.location.assign(res.url); // Paystack's payment page; the button stays busy while we leave
+  }
+
+  return (
+    <AppLayout>
+      <div className="in-wrap bt-wrap">
+        <button className="bt-back" onClick={() => navigate(-1)} aria-label="Back">
+          <i className="ti ti-arrow-left"></i> Back
+        </button>
+
+        <div className="in-card">
+          <div className="bt-head">
+            <h2>
+              <i className="ti ti-rocket"></i> Boost
+            </h2>
+          </div>
+          <div className="bt-goals" role="tablist">
+            <button className="on" role="tab" aria-selected="true">Boost posts</button>
+            <button disabled role="tab" aria-selected="false">
+              Boost profile <small>soon</small>
+            </button>
+          </div>
+        </div>
+
+        <div className="in-card">
+          <div className="bt-row">
+            <h3>Choose posts</h3>
+            <span className="bt-count">{count ? `${count} selected` : "none selected"}</span>
+          </div>
+          {loading ? (
+            <div className="bt-strip">
+              {[1, 2, 3, 4].map((n) => <div className="bt-thumb skel" key={n}></div>)}
+            </div>
+          ) : loadError ? (
+            <p className="bt-note">
+              {loadError} <a href="/boost" onClick={(e) => { e.preventDefault(); load(); }}>Try again</a>
+            </p>
+          ) : posts.length === 0 ? (
+            <p className="bt-note">
+              You haven't posted anything yet. Share a post first, then come back to boost it.{" "}
+              <Link to="/feed" onClick={() => save("feed_tab", "posts")}>Go to Posts</Link>
+            </p>
+          ) : (
+            <div className="bt-strip">
+              {posts.map((p) => {
+                const on = picked.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    className={`bt-thumb ${on ? "on" : ""}`}
+                    onClick={() => toggle(p.id)}
+                    aria-pressed={on}
+                    aria-label={on ? "Remove this post from the boost" : "Add this post to the boost"}
+                  >
+                    {p.kind === "video" ? (
+                      <video src={`${p.url}#t=0.1`} preload="metadata" muted playsInline />
+                    ) : (
+                      <img src={p.url} alt={p.caption || "Photo"} loading="lazy" />
+                    )}
+                    <span className="bt-tick">{on && <i className="ti ti-check"></i>}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="in-card">
+          <div className="bt-row">
+            <h3>Budget for each post</h3>
+            <label className="bt-money">
+              <span>&#8358;</span>
+              <input
+                inputMode="numeric"
+                value={typed}
+                aria-label="Budget in naira"
+                onChange={(e) => setTyped(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+                onBlur={commitTyped}
+                onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+              />
+            </label>
+          </div>
+          <input
+            className="bt-range"
+            type="range"
+            min={AMOUNT_MIN}
+            max={AMOUNT_MAX}
+            step={AMOUNT_STEP}
+            value={amount}
+            onChange={(e) => setAmountTo(Number(e.target.value))}
+            aria-label="Budget"
+          />
+          <div className="bt-minmax"><span>{naira(AMOUNT_MIN)}</span><span>{naira(AMOUNT_MAX)}</span></div>
+          <div className="bt-quick">
+            {QUICK.map((q) => (
+              <button key={q} className={amount === q ? "on" : ""} onClick={() => setAmountTo(q)}>{naira(q)}</button>
+            ))}
+          </div>
+
+          <h3 className="bt-sub">How long</h3>
+          <div className="bt-seg">
+            {DURATIONS.map((d) => (
+              <button key={d.hours} className={hours === d.hours ? "on" : ""} onClick={() => setHours(d.hours)}>
+                {d.label}
+              </button>
+            ))}
+          </div>
+          <p className="bt-note">
+            Boosted posts are shown at the top of the Posts feed. The more you spend each hour, the more often yours comes
+            first. Nobody sees a "Boosted" label.
+          </p>
+        </div>
+
+        <div className="in-card">
+          <h3>Price details</h3>
+          <div className="bt-line"><span>Budget per post</span><b>{naira(amount)}</b></div>
+          <div className="bt-line"><span>Posts</span><b>{count}</b></div>
+          <div className="bt-line"><span>Lasts</span><b>{duration}</b></div>
+          <div className="bt-line bt-faint"><span>About, per post</span><b>{naira(perHour)} an hour</b></div>
+          <div className="bt-line bt-total"><span>Total</span><b>{naira(total)}</b></div>
+          <p className="bt-terms">
+            By paying you agree to Campusly's <Link to="/terms">Terms</Link>. A boost starts as soon as your payment is
+            confirmed and can't be cancelled or refunded once it has started. You pay on Paystack's secure page, and we
+            never see or keep your card details.
+          </p>
+          <button className="bt-pay" onClick={pay} disabled={busy || !count}>
+            {busy ? "Opening payment page..." : count ? `Pay ${naira(total)}` : "Pick a post to boost"}
+          </button>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}
+
+/* ---------- Where Paystack sends people back to ---------- */
+export function BoostDone() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const ref = params.get("reference") || params.get("trxref") || "";
+  const valid = isReference(ref);
+  // checking | paid | pending | failed | gone | login | bad
+  const [state, setState] = useState(valid ? "checking" : "bad");
+  const alive = useRef(true);
+
+  async function run() {
+    setState("checking");
+    for (let i = 0; i < 6; i++) {
+      const res = await checkBoostPayment(ref);
+      if (!alive.current) return;
+      if (res.status === 401 && res.error) return setState("login");
+      if (res.status === 404 || res.status === 400) return setState("bad");
+      if (!res.error) {
+        if (res.status === "paid") return setState("paid");
+        if (res.status === "paid_no_target") return setState("gone");
+        if (res.status === "failed") return setState("failed");
+      }
+      await new Promise((r) => setTimeout(r, 3000)); // not confirmed yet: look again in a moment
+      if (!alive.current) return;
+    }
+    setState("pending");
+  }
+
+  useEffect(() => {
+    alive.current = true;
+    if (valid) run();
+    return () => {
+      alive.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function goPosts() {
+    save("feed_tab", "posts");
+    navigate("/feed");
+  }
+
+  const view = {
+    checking: ["ti-loader-2 bt-spin", "Confirming your payment...", "This usually takes a few seconds."],
+    paid: ["ti-circle-check bt-ok", "Your boost is live", "Your posts are now shown at the top of the Posts feed."],
+    pending: ["ti-clock", "Still waiting for confirmation", "This can take a minute. Tap Check again. If you were charged and it still doesn't show, write to " + SUPPORT_EMAIL + " with the reference below."],
+    failed: ["ti-circle-x bt-bad", "The payment didn't go through", "No boost was started. If money left your account, write to " + SUPPORT_EMAIL + " with the reference below."],
+    gone: ["ti-alert-circle bt-bad", "Payment received, but the post is gone", "The post was removed before your boost could start. Write to " + SUPPORT_EMAIL + " with the reference below and we'll refund you."],
+    login: ["ti-lock", "Please log in again", "Log in, then open your Posts to check your boost."],
+    bad: ["ti-help-circle", "We couldn't find that payment", "If you just paid, give it a minute and open your Posts. Otherwise write to " + SUPPORT_EMAIL + "."],
+  }[state];
+
+  return (
+    <AppLayout>
+      <div className="in-wrap bt-wrap">
+        <div className="in-card bt-done">
+          <i className={`ti ${view[0]} bt-big`}></i>
+          <h2>{view[1]}</h2>
+          <p>{view[2]}</p>
+          {valid && ["pending", "failed", "gone"].includes(state) && <small className="bt-ref">Reference: {ref}</small>}
+          <div className="bt-actions">
+            {state === "pending" && <button className="bt-pay" onClick={run}>Check again</button>}
+            {state === "login" ? (
+              <button className="bt-pay" onClick={() => navigate("/login")}>Log in</button>
+            ) : (
+              <button className={state === "pending" ? "bt-ghost" : "bt-pay"} onClick={goPosts} disabled={state === "checking"}>
+                Back to Posts
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    </AppLayout>
+  );
+}

@@ -510,6 +510,7 @@ export function PostMenu({ post, onClose, onRemoved }) {
   const [step, setStep] = useState("menu");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
 
   async function doReport() {
     if (!reason) {
@@ -561,7 +562,10 @@ export function PostMenu({ post, onClose, onRemoved }) {
         {step === "menu" && (
           <div className="md-list">
             {post.is_mine ? (
-              <button onClick={() => setStep("delete")}><i className="ti ti-trash"></i> Delete post</button>
+              <>
+                <button onClick={() => { onClose(); navigate(`/boost?post=${post.id}`); }}><i className="ti ti-rocket"></i> Boost post</button>
+                <button onClick={() => setStep("delete")}><i className="ti ti-trash"></i> Delete post</button>
+              </>
             ) : (
               <>
                 <button onClick={() => setStep("report")}><i className="ti ti-flag"></i> Report post</button>
