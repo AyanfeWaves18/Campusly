@@ -1102,7 +1102,7 @@ export default function Posts({ refreshKey = 0 }) {
     } else {
       setLoadError("");
       setPosts(res.posts);
-      setMore(res.posts.length === PAGE);
+      setMore(res.posts.length >= PAGE);
     }
     setLoading(false);
   }, []);
@@ -1131,7 +1131,7 @@ export default function Posts({ refreshKey = 0 }) {
       return;
     }
     setPosts((list) => [...list, ...res.posts.filter((p) => !list.some((x) => x.id === p.id))]);
-    setMore(res.posts.length === PAGE);
+    setMore(res.posts.length >= PAGE);
   }
 
   async function like(post) {
