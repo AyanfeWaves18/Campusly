@@ -19,7 +19,8 @@ import Events from "./pages/Events.jsx";
 import Wall from "./pages/Wall.jsx";
 import Profile from "./pages/Profile.jsx";
 import Settings from "./pages/Settings.jsx";
-import Boost, { BoostDone } from "./pages/Boost.jsx";
+import { BoostDone } from "./pages/Boost.jsx";
+import Promote from "./pages/Promote.jsx";
 import Admin from "./pages/Admin.jsx";
 import Info from "./pages/Info.jsx";
 import ResetPassword from "./pages/ResetPassword.jsx";
@@ -110,7 +111,8 @@ export default function App() {
         <Route path="/wall" element={<Wall />} />
         <Route path="/profile" element={<Profile />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="/boost" element={<Boost />} />
+        <Route path="/boost" element={<Promote />} />
+<Route path="/promote" element={<Promote />} />
         <Route path="/boost/done" element={<BoostDone />} />
         <Route path="/admin" element={<Admin />} />
         <Route path="/safety" element={<Info />} />

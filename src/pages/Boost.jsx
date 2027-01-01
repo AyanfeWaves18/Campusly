@@ -29,8 +29,8 @@ function tidy(n) {
   return Math.min(AMOUNT_MAX, Math.max(AMOUNT_MIN, v));
 }
 
-/* ---------- The boost screen ---------- */
-export default function Boost() {
+/* ---------- The boost form (lives inside the Promote page, "Create" tab) ---------- */
+export function BoostForm({ register }) {
   const navigate = useNavigate();
   const toast = useToast();
   const [params] = useSearchParams();
@@ -40,8 +40,9 @@ export default function Boost() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [picked, setPicked] = useState(() => {
-    const p = params.get("post");
-    return p && UUID.test(p) ? [p] : [];
+    // ?post=<id> (one post) or ?posts=<id>,<id> (several, e.g. "Promote again")
+    const ids = [params.get("post"), ...(params.get("posts") || "").split(",")].filter((x) => x && UUID.test(x));
+    return [...new Set(ids)].slice(0, MAX_POSTS);
   });
   const [amount, setAmount] = useState(1000);
   const [typed, setTyped] = useState("1000");
@@ -65,6 +66,10 @@ export default function Boost() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // lets the page above refresh this tab when the person pulls down
+  useEffect(() => {
+    register?.(load);
+  });
 
   function toggle(id) {
     setPicked((list) => {
@@ -120,18 +125,9 @@ export default function Boost() {
   }
 
   return (
-    <AppLayout>
-      <div className="in-wrap bt-wrap">
-        <button className="bt-back" onClick={() => navigate(-1)} aria-label="Back">
-          <i className="ti ti-arrow-left"></i> Back
-        </button>
-
+    <>
         <div className="in-card">
-          <div className="bt-head">
-            <h2>
-              <i className="ti ti-rocket"></i> Boost
-            </h2>
-          </div>
+          <h3 className="bt-goal-title">Choose your goal</h3>
           <div className="bt-goals" role="tablist">
             <button className="on" role="tab" aria-selected="true">Boost posts</button>
             <button disabled role="tab" aria-selected="false">
@@ -245,6 +241,20 @@ export default function Boost() {
             {busy ? "Opening payment page..." : count ? `Pay ${naira(total)}` : "Pick a post to boost"}
           </button>
         </div>
+    </>
+  );
+}
+
+/* ---------- Stand-alone version (kept so old links to /boost still work) ---------- */
+export default function Boost() {
+  const navigate = useNavigate();
+  return (
+    <AppLayout>
+      <div className="in-wrap bt-wrap">
+        <button className="bt-back" onClick={() => navigate(-1)} aria-label="Back">
+          <i className="ti ti-arrow-left"></i> Back
+        </button>
+        <BoostForm />
       </div>
     </AppLayout>
   );
@@ -324,9 +334,16 @@ export function BoostDone() {
             {state === "login" ? (
               <button className="bt-pay" onClick={() => navigate("/login")}>Log in</button>
             ) : (
-              <button className={state === "pending" ? "bt-ghost" : "bt-pay"} onClick={goPosts} disabled={state === "checking"}>
-                Back to Posts
-              </button>
+              <>
+                {["paid", "pending", "failed", "gone"].includes(state) && (
+                  <button className={state === "paid" ? "bt-pay" : "bt-ghost"} onClick={() => navigate("/promote?tab=dashboard")}>
+                    See my boosts
+                  </button>
+                )}
+                <button className={state === "pending" || state === "paid" ? "bt-ghost" : "bt-pay"} onClick={goPosts} disabled={state === "checking"}>
+                  Back to Posts
+                </button>
+              </>
             )}
           </div>
         </div>

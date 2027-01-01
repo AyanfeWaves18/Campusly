@@ -324,6 +324,17 @@ export default function Profile() {
           )}
         </div>
 
+  <Link to="/promote" className="in-card" style={{ display: "flex", alignItems: "center", gap: 14, textDecoration: "none", color: "inherit" }}>
+  <div style={{ width: 46, height: 46, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center", color: "#fff", fontSize: "1.4rem", background: "linear-gradient(135deg, var(--purple), var(--pink))" }}>
+    <i className="ti ti-rocket"></i>
+  </div>
+  <div style={{ flex: 1 }}>
+    <h2 style={{ margin: 0 }}>Promote</h2>
+    <small style={{ color: "var(--muted)" }}>Boost your posts and track how they're doing</small>
+  </div>
+  <i className="ti ti-chevron-right" style={{ color: "var(--muted)" }}></i>
+</Link>
+
         <div className="in-card" id="pf-photos">
           <h2>My photos</h2>
           <div className="ph-grid">
