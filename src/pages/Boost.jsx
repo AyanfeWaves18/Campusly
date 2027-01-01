@@ -113,6 +113,9 @@ export default function Boost() {
       toast(res.error, "err");
       return;
     }
+    try {
+      if (isReference(res.reference)) localStorage.setItem("boost_ref", res.reference); // so we can still find the payment if the link back loses it
+    } catch {}
     window.location.assign(res.url); // Paystack's payment page; the button stays busy while we leave
   }
 
@@ -251,8 +254,13 @@ export default function Boost() {
 export function BoostDone() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const ref = params.get("reference") || params.get("trxref") || "";
+  let saved = "";
+  try {
+    saved = localStorage.getItem("boost_ref") || "";
+  } catch {}
+  const ref = params.get("reference") || params.get("trxref") || saved;
   const valid = isReference(ref);
+  const [why, setWhy] = useState(valid ? "" : "no-reference");
   // checking | paid | pending | failed | gone | login | bad
   const [state, setState] = useState(valid ? "checking" : "bad");
   const alive = useRef(true);
@@ -263,7 +271,10 @@ export function BoostDone() {
       const res = await checkBoostPayment(ref);
       if (!alive.current) return;
       if (res.status === 401 && res.error) return setState("login");
-      if (res.status === 404 || res.status === 400) return setState("bad");
+      if (res.status === 404 || res.status === 400) {
+        setWhy("code-" + res.status);
+        return setState("bad");
+      }
       if (!res.error) {
         if (res.status === "paid") return setState("paid");
         if (res.status === "paid_no_target") return setState("gone");
@@ -307,6 +318,7 @@ export function BoostDone() {
           <h2>{view[1]}</h2>
           <p>{view[2]}</p>
           {valid && ["pending", "failed", "gone"].includes(state) && <small className="bt-ref">Reference: {ref}</small>}
+          {state === "bad" && <small className="bt-ref">Code: {why}</small>}
           <div className="bt-actions">
             {state === "pending" && <button className="bt-pay" onClick={run}>Check again</button>}
             {state === "login" ? (

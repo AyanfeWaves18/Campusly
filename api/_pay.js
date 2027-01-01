@@ -64,17 +64,21 @@ export async function finishOrder(db, reference) {
   if (!v.ok || v.body?.status !== true || !d || d.reference !== reference) return "pending";
   if (d.status === "failed") return "failed";
   if (d.status !== "success") return "pending"; // abandoned or still going
-  if (d.currency !== "NGN" || !Number.isInteger(d.amount)) {
+  // "requested_amount" is what WE asked for when we opened the payment page. "amount" can be higher when
+  // Paystack adds its own fee on top. We count the payment against what we asked for, and the person
+  // must have paid at least that much.
+  const asked = Number.isInteger(d.requested_amount) ? d.requested_amount : d.amount;
+  if (d.currency !== "NGN" || !Number.isInteger(d.amount) || d.amount < asked) {
     console.error("pay: odd payment details", reference);
     return "failed";
   }
 
-  const { data, error } = await db.rpc("complete_order", { p_reference: reference, p_amount_kobo: d.amount });
+  const { data, error } = await db.rpc("complete_order", { p_reference: reference, p_amount_kobo: asked });
   if (error) {
     console.error("pay: complete_order error", reference);
     return "pending";
   }
-  console.log("pay:", reference, data);
+  console.log("pay:", reference, data, "paid", d.amount, "asked", asked);
 
   if (data === "paid" || data === "already" || data === "paid_partial") return "paid";
   if (data === "paid_no_target") return "paid_no_target"; // money arrived but the post/account is gone: refund by hand
