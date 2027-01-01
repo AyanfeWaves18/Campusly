@@ -20,7 +20,12 @@ export async function POST(request) {
   if (!isRef(ref)) return json(400, { error: "Something was wrong with that request." });
 
   // it must be this person's own payment
-  const { data: order } = await db.from("orders").select("status, user_id").eq("reference", ref).maybeSingle();
+  const { data: order, error: lookupError } = await db.from("orders").select("status, user_id").eq("reference", ref).maybeSingle();
+  if (lookupError) {
+    // the lookup itself broke (not "no such payment"): say so honestly and let the page try again
+    console.error("pay-verify: order lookup failed", lookupError.code || "");
+    return json(500, { error: "Something went wrong. Please try again in a moment." });
+  }
   if (!order || order.user_id !== user.id) return json(404, { status: "unknown" });
   if (order.status === "paid") return json(200, { status: "paid" });
   if (order.status === "failed") return json(200, { status: "failed" });
