@@ -7,7 +7,8 @@ import { isOffline } from "../lib/online.js";
 import { getUser, save } from "../utils/storage.js";
 import { SUPPORT_EMAIL } from "../utils/legal.js";
 import {
-  AMOUNT_MAX,
+  SLIDER_MAX,
+  unitCeiling,
   AMOUNT_MIN,
   AMOUNT_STEP,
   DURATIONS,
@@ -24,9 +25,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const QUICK = [500, 1000, 2000, 5000];
 
 // The nearest allowed amount to whatever was typed
-function tidy(n) {
+function tidy(n, count = 1) {
   const v = Math.round(n / AMOUNT_STEP) * AMOUNT_STEP;
-  return Math.min(AMOUNT_MAX, Math.max(AMOUNT_MIN, v));
+  return Math.min(unitCeiling(count), Math.max(AMOUNT_MIN, v));
 }
 
 /* ---------- The boost form (lives inside the Promote page, "Create" tab) ---------- */
@@ -83,7 +84,7 @@ export function BoostForm({ register }) {
   }
 
   function setAmountTo(n) {
-    const v = tidy(n);
+    const v = tidy(n, picked.length);
     setAmount(v);
     setTyped(String(v));
   }
@@ -98,6 +99,14 @@ export function BoostForm({ register }) {
 
   const count = picked.length;
   const total = amount * count;
+  // picking more posts can push the total past the one technical limit: bring the budget back under it
+  useEffect(() => {
+    const c = unitCeiling(count);
+    if (amount > c) {
+      setAmount(c);
+      setTyped(String(c));
+    }
+  }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
   const perHour = amount / hours;
   const duration = DURATIONS.find((d) => d.hours === hours)?.label || "";
 
@@ -188,7 +197,7 @@ export function BoostForm({ register }) {
                 inputMode="numeric"
                 value={typed}
                 aria-label="Budget in naira"
-                onChange={(e) => setTyped(e.target.value.replace(/[^\d]/g, "").slice(0, 6))}
+                onChange={(e) => setTyped(e.target.value.replace(/[^\d]/g, "").slice(0, 9))}
                 onBlur={commitTyped}
                 onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
               />
@@ -198,13 +207,13 @@ export function BoostForm({ register }) {
             className="bt-range"
             type="range"
             min={AMOUNT_MIN}
-            max={AMOUNT_MAX}
+            max={SLIDER_MAX}
             step={AMOUNT_STEP}
-            value={amount}
+            value={Math.min(amount, SLIDER_MAX)}
             onChange={(e) => setAmountTo(Number(e.target.value))}
             aria-label="Budget"
           />
-          <div className="bt-minmax"><span>{naira(AMOUNT_MIN)}</span><span>{naira(AMOUNT_MAX)}</span></div>
+          <div className="bt-minmax"><span>{naira(AMOUNT_MIN)} minimum</span><span>No maximum. Type any amount.</span></div>
           <div className="bt-quick">
             {QUICK.map((q) => (
               <button key={q} className={amount === q ? "on" : ""} onClick={() => setAmountTo(q)}>{naira(q)}</button>

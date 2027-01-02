@@ -8,7 +8,7 @@ const PRODUCTS = new Set(["boost_post", "boost_profile"]);
 
 // What the database may refuse with, turned into friendly words (nothing else is ever shown)
 const WORDS = {
-  "bad amount": "That amount isn't allowed. Please pick another.",
+  "bad amount": "That amount isn't allowed. The smallest is \u20A6500, and one payment can be at most \u20A620,000,000.",
   "bad duration": "Please pick one of the listed durations.",
   "not your post": "One of those posts can't be boosted. Please refresh and try again.",
   "too many": "You have too many unfinished payments. Please wait a little and try again.",
@@ -37,7 +37,7 @@ export async function POST(request) {
 
   // check every field's type and size before it goes anywhere near the database
   if (typeof b.product !== "string" || !PRODUCTS.has(b.product)) return json(400, { error: "That boost isn't available." });
-  if (!Number.isInteger(b.amount) || b.amount < 1 || b.amount > 1000000) return json(400, { error: WORDS["bad amount"] });
+  if (!Number.isInteger(b.amount) || b.amount < 1 || b.amount > 20000000) return json(400, { error: WORDS["bad amount"] });
   if (!Number.isInteger(b.hours) || b.hours < 1 || b.hours > 720) return json(400, { error: WORDS["bad duration"] });
   let posts = null;
   if (b.product === "boost_post") {

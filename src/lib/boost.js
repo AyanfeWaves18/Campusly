@@ -2,7 +2,11 @@ import { supabase } from "./supabase.js";
 
 // The limits shown on screen. The server and the database check them again, so these only guide the person.
 export const AMOUNT_MIN = 500;
-export const AMOUNT_MAX = 20000;
+// There is no maximum amount. The slider is only a quick way to pick; a bigger amount can be typed.
+export const SLIDER_MAX = 20000;
+// The one technical limit: a single payment has to fit the database's number size (N20,000,000 in all).
+export const TOTAL_CEILING = 20000000;
+export const unitCeiling = (count) => Math.floor(TOTAL_CEILING / Math.max(1, count) / 100) * 100;
 export const AMOUNT_STEP = 100;
 export const MAX_POSTS = 10;
 export const DURATIONS = [

@@ -354,10 +354,10 @@ function Mine({ register }) {
             <h3>How boosting works</h3>
             <ul className="pm-how">
               <li>A boosted post is shown at the top of the Posts feed. Nobody sees a "Boosted" label.</li>
-              <li>You choose the budget for each post, from {naira(500)}. The more you spend each hour, the more often your post comes first.</li>
+              <li>You choose the budget for each post, from {naira(500)} with no maximum. The more you spend each hour, the more often your post comes first.</li>
               <li>Pick how long it runs: 12 hours up to 7 days. It starts as soon as your payment is confirmed.</li>
               <li>You can boost several posts in one payment. Each one gets the budget you set.</li>
-              <li>If a post is already boosted, the new boost starts when the running one ends.</li>
+              <li>A boost starts right away once your payment is confirmed, even if that post is already boosted. Boosts on the same post add up.</li>
               <li>You pay on Paystack's secure page. Campusly never sees or keeps your card details.</li>
               <li>A boost can't be cancelled or refunded once it has started.</li>
             </ul>
