@@ -131,7 +131,10 @@ export function BoostForm({ register }) {
       return;
     }
     try {
-      if (isReference(res.reference)) localStorage.setItem("boost_ref", res.reference); // so we can still find the payment if the link back loses it
+      if (isReference(res.reference)) {
+        localStorage.setItem("boost_ref", res.reference); // so we can still find the payment if the link back loses it
+        localStorage.setItem("boost_goal", (isProfile ? "profile:" : "posts:") + res.reference); // so the page we come back to can say the right thing
+      }
     } catch {}
     window.location.assign(res.url); // Paystack's payment page; the button stays busy while we leave
   }
@@ -304,6 +307,11 @@ export function BoostDone() {
   } catch {}
   const ref = params.get("reference") || params.get("trxref") || saved;
   const valid = isReference(ref);
+  let goal = "";
+  try {
+    goal = localStorage.getItem("boost_goal") || "";
+  } catch {}
+  const forProfile = valid && goal === "profile:" + ref; // only when it is the same payment we saved it for
   const [why, setWhy] = useState(valid ? "" : "no-reference");
   // checking | paid | pending | failed | gone | login | bad
   const [state, setState] = useState(valid ? "checking" : "bad");
@@ -339,6 +347,12 @@ export function BoostDone() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  function goCampuses() {
+    save("feed_tab", "campuses");
+    save("feed_scope", "campus");
+    navigate("/feed");
+  }
+
   function goPosts() {
     save("feed_tab", "posts");
     navigate("/feed");
@@ -346,12 +360,16 @@ export function BoostDone() {
 
   const view = {
     checking: ["ti-loader-2 bt-spin", "Confirming your payment...", "This usually takes a few seconds."],
-    paid: ["ti-circle-check bt-ok", "Your boost is live", "Your posts are now shown at the top of the Posts feed."],
+    paid: [
+      "ti-circle-check bt-ok",
+      "Your boost is live",
+      forProfile ? "Your profile is now shown at the top of the Campuses list." : "Your posts are now shown at the top of the Posts feed.",
+    ],
     pending: ["ti-clock", "Still waiting for confirmation", "This can take a minute. Tap Check again. If you were charged and it still doesn't show, write to " + SUPPORT_EMAIL + " with the reference below."],
     failed: ["ti-circle-x bt-bad", "The payment didn't go through", "No boost was started. If money left your account, write to " + SUPPORT_EMAIL + " with the reference below."],
     gone: ["ti-alert-circle bt-bad", "Payment received, but the post is gone", "The post was removed before your boost could start. Write to " + SUPPORT_EMAIL + " with the reference below and we'll refund you."],
-    login: ["ti-lock", "Please log in again", "Log in, then open your Posts to check your boost."],
-    bad: ["ti-help-circle", "We couldn't find that payment", "If you just paid, give it a minute and open your Posts. Otherwise write to " + SUPPORT_EMAIL + "."],
+    login: ["ti-lock", "Please log in again", "Log in, then open Promote on your profile to check your boost."],
+    bad: ["ti-help-circle", "We couldn't find that payment", "If you just paid, give it a minute and open Promote on your profile. Otherwise write to " + SUPPORT_EMAIL + "."],
   }[state];
 
   return (
@@ -374,8 +392,12 @@ export function BoostDone() {
                     See my boosts
                   </button>
                 )}
-                <button className={state === "pending" || state === "paid" ? "bt-ghost" : "bt-pay"} onClick={goPosts} disabled={state === "checking"}>
-                  Back to Posts
+                <button
+                  className={state === "pending" || state === "paid" ? "bt-ghost" : "bt-pay"}
+                  onClick={forProfile ? goCampuses : goPosts}
+                  disabled={state === "checking"}
+                >
+                  {forProfile ? "Back to Campuses" : "Back to Posts"}
                 </button>
               </>
             )}
