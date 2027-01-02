@@ -71,7 +71,7 @@ export default function Feed() {
     save("other_open", v);
   }
 
-  async function loadPeople(showSkeleton, s = scopeRef.current) {
+  async function loadPeople(showSkeleton, s = scopeRef.current, shuffle = false) {
     const id = ++reqId.current;
     if (showSkeleton) setLoading(true);
     // While the switch is off, nobody on other campuses can be seen, so there is nothing to ask for
@@ -81,7 +81,7 @@ export default function Feed() {
       setLoading(false);
       return;
     }
-    const [res, likesRes] = await Promise.all([fetchPeople(me.id, me.uni, s), fetchMyLikes()]);
+    const [res, likesRes] = await Promise.all([fetchPeople(me.id, me.uni, s, shuffle), fetchMyLikes()]);
     if (id !== reqId.current) return; // a newer load has started, so drop this one
     if (res.error) {
       setLoadError(res.error);
@@ -113,7 +113,7 @@ export default function Feed() {
 
   // Pull down at the top of the page to refresh
   async function refresh() {
-    await loadPeople(false);
+    await loadPeople(false, scopeRef.current, true);
     setBlocked(load("blocked", []));
     setSeed((s) => s + 1);
     toast("Feed refreshed");
@@ -165,8 +165,8 @@ export default function Feed() {
         (!filters.gender || p.gender === filters.gender) &&
         (!filters.uni || p.uni === filters.uni)
     );
-    return seed > 0 ? [...out].sort(() => Math.random() - 0.5) : out;
-  }, [people, blocked, mode, filters, seed]);
+    return out;
+  }, [people, blocked, mode, filters]);
 
   const activeCount = [filters.department, filters.level, filters.gender, filters.uni, mode].filter(Boolean).length;
 

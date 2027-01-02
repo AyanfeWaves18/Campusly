@@ -5,7 +5,7 @@ import { DURATIONS, naira } from "./boost.js";
 export async function loadPromoteData() {
   const o = await supabase
     .from("orders")
-    .select("id, status, amount_kobo, unit_amount_kobo, hours, post_ids, reference, created_at, paid_at")
+    .select("id, product_id, status, amount_kobo, unit_amount_kobo, hours, post_ids, reference, created_at, paid_at")
     .order("created_at", { ascending: false })
     .limit(50);
   if (o.error) return { error: "We couldn't load your boosts. Please try again." };

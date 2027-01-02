@@ -34,8 +34,20 @@ async function withFirstPhotos(people) {
 // People you are allowed to see. The database decides who that is (same campus, or another
 // campus where you both switched Other campuses on, and never hidden or blocked people).
 // scope "campus" keeps only your own university; scope "other" keeps only the others.
-export async function fetchPeople(myId, myUni, scope = "campus") {
+// The database also decides the order: people with a running profile boost come first, drawn
+// again every time (more spent per hour = more likely to be near the top), then everyone else.
+// "shuffle" is true on pull-to-refresh, so the rest are mixed up too.
+export async function fetchPeople(myId, myUni, scope = "campus", shuffle = false) {
   if (!myId) return { people: [] };
+  const { data: rows, error: rpcError } = await supabase.rpc("people_feed", {
+    p_scope: scope === "other" ? "other" : "campus",
+    p_limit: 100,
+    p_shuffle: !!shuffle,
+  });
+  if (!rpcError && Array.isArray(rows)) {
+    return { people: await withFirstPhotos(rows.map(shape)) };
+  }
+  // If that call ever fails, fall back to the plain list so the page still works
   let query = supabase.from("profiles").select(FIELDS).neq("id", myId);
   if (myUni) query = scope === "other" ? query.neq("uni", myUni) : query.eq("uni", myUni);
   const { data, error } = await query.order("created_at", { ascending: false }).limit(100);

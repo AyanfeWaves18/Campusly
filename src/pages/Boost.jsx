@@ -45,6 +45,8 @@ export function BoostForm({ register }) {
     const ids = [params.get("post"), ...(params.get("posts") || "").split(",")].filter((x) => x && UUID.test(x));
     return [...new Set(ids)].slice(0, MAX_POSTS);
   });
+  const [goal, setGoal] = useState(params.get("goal") === "profile" ? "profile" : "posts"); // "posts" | "profile"
+  const isProfile = goal === "profile";
   const [amount, setAmount] = useState(1000);
   const [typed, setTyped] = useState("1000");
   const [hours, setHours] = useState(24);
@@ -84,7 +86,7 @@ export function BoostForm({ register }) {
   }
 
   function setAmountTo(n) {
-    const v = tidy(n, picked.length);
+    const v = tidy(n, isProfile ? 1 : picked.length);
     setAmount(v);
     setTyped(String(v));
   }
@@ -97,7 +99,8 @@ export function BoostForm({ register }) {
     setAmountTo(n);
   }
 
-  const count = picked.length;
+  const picks = picked.length;
+  const count = isProfile ? 1 : picks; // how many things this payment boosts
   const total = amount * count;
   // picking more posts can push the total past the one technical limit: bring the budget back under it
   useEffect(() => {
@@ -112,7 +115,7 @@ export function BoostForm({ register }) {
 
   async function pay() {
     if (busy) return;
-    if (!count) {
+    if (!isProfile && !picks) {
       toast("Pick at least one post", "err");
       return;
     }
@@ -121,7 +124,7 @@ export function BoostForm({ register }) {
       return;
     }
     setBusy(true);
-    const res = await startBoostPayment({ posts: picked, amount, hours });
+    const res = await startBoostPayment(isProfile ? { product: "boost_profile", amount, hours } : { posts: picked, amount, hours });
     if (res.error) {
       setBusy(false);
       toast(res.error, "err");
@@ -138,17 +141,20 @@ export function BoostForm({ register }) {
         <div className="in-card">
           <h3 className="bt-goal-title">Choose your goal</h3>
           <div className="bt-goals" role="tablist">
-            <button className="on" role="tab" aria-selected="true">Boost posts</button>
-            <button disabled role="tab" aria-selected="false">
-              Boost profile <small>soon</small>
+            <button className={isProfile ? "" : "on"} role="tab" aria-selected={!isProfile} onClick={() => setGoal("posts")}>
+              Boost posts
+            </button>
+            <button className={isProfile ? "on" : ""} role="tab" aria-selected={isProfile} onClick={() => setGoal("profile")}>
+              Boost profile
             </button>
           </div>
         </div>
 
+        {!isProfile && (
         <div className="in-card">
           <div className="bt-row">
             <h3>Choose posts</h3>
-            <span className="bt-count">{count ? `${count} selected` : "none selected"}</span>
+            <span className="bt-count">{picks ? `${picks} selected` : "none selected"}</span>
           </div>
           {loading ? (
             <div className="bt-strip">
@@ -187,10 +193,11 @@ export function BoostForm({ register }) {
             </div>
           )}
         </div>
+        )}
 
         <div className="in-card">
           <div className="bt-row">
-            <h3>Budget for each post</h3>
+            <h3>{isProfile ? "Budget" : "Budget for each post"}</h3>
             <label className="bt-money">
               <span>&#8358;</span>
               <input
@@ -228,26 +235,44 @@ export function BoostForm({ register }) {
               </button>
             ))}
           </div>
-          <p className="bt-note">
-            Boosted posts are shown at the top of the Posts feed. The more you spend each hour, the more often yours comes
-            first. Nobody sees a "Boosted" label.
-          </p>
+          {isProfile ? (
+            <p className="bt-note">
+              A boosted profile is shown at the top of the Campuses list, to everyone who can already see you. People on
+              other campuses see you only while "Visible to other campuses" is on. The more you spend each hour, the more
+              often you come first. Nobody sees a "Boosted" label.
+            </p>
+          ) : (
+            <p className="bt-note">
+              Boosted posts are shown at the top of the Posts feed. The more you spend each hour, the more often yours comes
+              first. Nobody sees a "Boosted" label.
+            </p>
+          )}
         </div>
 
         <div className="in-card">
           <h3>Price details</h3>
-          <div className="bt-line"><span>Budget per post</span><b>{naira(amount)}</b></div>
-          <div className="bt-line"><span>Posts</span><b>{count}</b></div>
-          <div className="bt-line"><span>Lasts</span><b>{duration}</b></div>
-          <div className="bt-line bt-faint"><span>About, per post</span><b>{naira(perHour)} an hour</b></div>
+          {isProfile ? (
+            <>
+              <div className="bt-line"><span>Boosting</span><b>Your profile</b></div>
+              <div className="bt-line"><span>Lasts</span><b>{duration}</b></div>
+              <div className="bt-line bt-faint"><span>About</span><b>{naira(perHour)} an hour</b></div>
+            </>
+          ) : (
+            <>
+              <div className="bt-line"><span>Budget per post</span><b>{naira(amount)}</b></div>
+              <div className="bt-line"><span>Posts</span><b>{count}</b></div>
+              <div className="bt-line"><span>Lasts</span><b>{duration}</b></div>
+              <div className="bt-line bt-faint"><span>About, per post</span><b>{naira(perHour)} an hour</b></div>
+            </>
+          )}
           <div className="bt-line bt-total"><span>Total</span><b>{naira(total)}</b></div>
           <p className="bt-terms">
             By paying you agree to Campusly's <Link to="/terms">Terms</Link>. A boost starts as soon as your payment is
             confirmed and can't be cancelled or refunded once it has started. You pay on Paystack's secure page, and we
             never see or keep your card details.
           </p>
-          <button className="bt-pay" onClick={pay} disabled={busy || !count}>
-            {busy ? "Opening payment page..." : count ? `Pay ${naira(total)}` : "Pick a post to boost"}
+          <button className="bt-pay" onClick={pay} disabled={busy || (!isProfile && !picks)}>
+            {busy ? "Opening payment page..." : picks || isProfile ? `Pay ${naira(total)}` : "Pick a post to boost"}
           </button>
         </div>
     </>

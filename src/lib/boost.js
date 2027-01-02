@@ -44,9 +44,11 @@ async function api(path, body) {
   }
 }
 
-// Starts a payment for boosting posts. Returns { url } (Paystack's payment page) or { error }.
-export async function startBoostPayment({ posts, amount, hours }) {
-  const res = await api("/api/pay-start", { product: "boost_post", posts, amount, hours });
+// Starts a payment for boosting posts (or, with product "boost_profile", your profile).
+// Returns { url } (Paystack's payment page) or { error }.
+export async function startBoostPayment({ product = "boost_post", posts, amount, hours }) {
+  const body = product === "boost_profile" ? { product, amount, hours } : { product: "boost_post", posts, amount, hours };
+  const res = await api("/api/pay-start", body);
   if (res.error) return res;
   if (typeof res.url !== "string" || !res.url.startsWith(CHECKOUT)) {
     return { error: "We couldn't open the payment page. Please try again." };

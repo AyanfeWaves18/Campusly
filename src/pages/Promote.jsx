@@ -100,7 +100,8 @@ function usePromoteData(register) {
   return { ...state, load };
 }
 
-function Thumb({ post }) {
+function Thumb({ post, profile }) {
+  if (profile) return <span className="pm-thumb prof"><i className="ti ti-user"></i></span>;
   if (!post) return <span className="pm-thumb gone"><i className="ti ti-photo-off"></i></span>;
   return (
     <span className="pm-thumb">
@@ -194,20 +195,27 @@ function Dashboard({ register, go }) {
         ) : (
           shown.map(({ o, mine, status, ids }) => {
             const isOpen = open === o.id;
+            const isProfile = o.product_id === "boost_profile";
             return (
               <div className="pm-order" key={o.id}>
                 <div className="pm-order-head">
                   <span className={`pm-status ${STATUS_TONE[status]}`}>{STATUS_LABEL[status]}</span>
-                  <span className="pm-when">{o.post_ids ? "Boost posts" : "Boost profile"}, {day(o.created_at)}</span>
+                  <span className="pm-when">{isProfile ? "Boost profile" : "Boost posts"}, {day(o.created_at)}</span>
                 </div>
                 <div className="pm-order-body">
                   <div className="pm-thumbs">
-                    {ids.slice(0, 3).map((id) => <Thumb key={id} post={posts[id]} />)}
-                    {ids.length > 3 && <span className="pm-more">+{ids.length - 3}</span>}
+                    {isProfile ? (
+                      <Thumb profile />
+                    ) : (
+                      <>
+                        {ids.slice(0, 3).map((id) => <Thumb key={id} post={posts[id]} />)}
+                        {ids.length > 3 && <span className="pm-more">+{ids.length - 3}</span>}
+                      </>
+                    )}
                   </div>
                   <div className="pm-facts">
                     <div><span>Ad cost</span><b>{kobo(o.amount_kobo)}</b></div>
-                    <div><span>Posts</span><b>{ids.length || 1}</b></div>
+                    {isProfile ? <div><span>Boosting</span><b>Your profile</b></div> : <div><span>Posts</span><b>{ids.length || 1}</b></div>}
                     <div><span>Lasts</span><b>{lasts(o.hours)}</b></div>
                   </div>
                 </div>
@@ -216,8 +224,11 @@ function Dashboard({ register, go }) {
                   <button className="pm-btn" onClick={() => setOpen(isOpen ? null : o.id)} aria-expanded={isOpen}>
                     {isOpen ? "Hide details" : "View details"}
                   </button>
-                  {status === "completed" && ids.length > 0 && (
-                    <button className="pm-btn hot" onClick={() => navigate(`/promote?tab=create&posts=${ids.slice(0, 10).join(",")}`)}>
+                  {status === "completed" && (isProfile || ids.length > 0) && (
+                    <button
+                      className="pm-btn hot"
+                      onClick={() => navigate(isProfile ? "/promote?tab=create&goal=profile" : `/promote?tab=create&posts=${ids.slice(0, 10).join(",")}`)}
+                    >
                       Promote again
                     </button>
                   )}
@@ -228,9 +239,9 @@ function Dashboard({ register, go }) {
                     {mine.length > 0 ? (
                       mine.map((b) => (
                         <div className="pm-det" key={b.id}>
-                          <Thumb post={posts[b.post_id]} />
+                          <Thumb post={posts[b.post_id]} profile={isProfile} />
                           <div>
-                            <b>{kobo(b.amount_kobo)} for this post</b>
+                            <b>{kobo(b.amount_kobo)} for {isProfile ? "your profile" : "this post"}</b>
                             <small>Starts {dayTime(b.starts_at)}</small>
                             <small>Ends {dayTime(b.ends_at)}</small>
                           </div>
@@ -330,7 +341,7 @@ function Mine({ register }) {
           <>
             <h3>Receipt</h3>
             <div className="bt-line"><span>Item</span><b>Campusly boost</b></div>
-            <div className="bt-line"><span>Posts</span><b>{receipt.post_ids ? receipt.post_ids.length : 1}</b></div>
+            <div className="bt-line"><span>Boosting</span><b>{receipt.product_id === "boost_profile" ? "Your profile" : `${receipt.post_ids ? receipt.post_ids.length : 1} post${receipt.post_ids?.length === 1 ? "" : "s"}`}</b></div>
             <div className="bt-line"><span>Lasts</span><b>{lasts(receipt.hours)}</b></div>
             <div className="bt-line"><span>Boost price</span><b>{kobo(receipt.amount_kobo)}</b></div>
             <div className="bt-line"><span>Paid</span><b>{dayTime(receipt.paid_at)}</b></div>

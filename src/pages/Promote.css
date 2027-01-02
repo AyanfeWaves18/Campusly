@@ -140,6 +140,11 @@
   color: var(--muted);
   flex: 0 0 auto;
 }
+.pm-thumb.prof {
+  font-size: 1.6rem;
+  background: linear-gradient(135deg, var(--purple), var(--pink));
+  color: #fff;
+}
 .pm-thumb img,
 .pm-thumb video {
   width: 100%;
